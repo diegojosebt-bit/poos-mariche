@@ -4,8 +4,8 @@ import { cleanObject } from "@/lib/json-guard";
 import type { CartItem, Payment, Product, Sale, RepairJob, ReservedPart } from "@/lib/types";
 import { Button } from "../ui/button";
 import { Trash2, TicketPercent, Gift, ParkingSquare, UserPlus, UserX, UserCheck, User, Search, BadgePercent, Tag, ShoppingCart, ArrowRight, ArrowLeft, ShieldAlert, Plus, Minus } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useState, useMemo, useEffect } from "react";
-import { CheckoutDialog } from "./checkout-dialog";
 import { useCurrency } from "@/hooks/use-currency";
 import { ScrollArea } from "../ui/scroll-area";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
@@ -21,8 +21,16 @@ import { format } from 'date-fns';
 import { cn } from "@/lib/utils";
 import { Badge } from "../ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
-import { HoldSaleDialog } from "./hold-sale-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog";
+
+const CheckoutDialog = dynamic(
+    () => import("./checkout-dialog").then((m) => m.CheckoutDialog),
+    { ssr: false }
+);
+const HoldSaleDialog = dynamic(
+    () => import("./hold-sale-dialog").then((m) => m.HoldSaleDialog),
+    { ssr: false }
+);
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
@@ -110,12 +118,12 @@ function CustomerDialog({ onSave, currentName, currentID }: { onSave: (name: str
                     variant="outline" 
                     size="sm" 
                     className={cn(
-                        "h-8 text-xs font-medium flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-50 px-2.5 transition-colors shadow-2xs", 
+                        "h-8 shrink-0 whitespace-nowrap text-xs font-medium flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-50 px-2.5 transition-all duration-150 active:scale-[0.98] shadow-2xs", 
                         (currentName || currentID) ? "text-emerald-700 border-emerald-300 bg-emerald-50 hover:bg-emerald-100" : "text-slate-700"
                     )}
                 >
-                    {(currentName || currentID) ? <UserCheck className="w-3.5 h-3.5 text-emerald-600" /> : <UserPlus className="w-3.5 h-3.5 text-slate-500" />}
-                    {(currentName || currentID) ? "Cliente Asignado" : "Asignar Cliente"}
+                    {(currentName || currentID) ? <UserCheck className="w-3.5 h-3.5 shrink-0 text-emerald-600" /> : <UserPlus className="w-3.5 h-3.5 shrink-0 text-slate-500" />}
+                    <span>{(currentName || currentID) ? "Cliente Asignado" : "Asignar Cliente"}</span>
                 </Button>
             </DialogTrigger>
             <DialogContent className="w-[calc(100%-1.5rem)] max-w-[400px] p-0 sm:p-0 gap-0 overflow-hidden rounded-2xl bg-white border border-slate-200 text-slate-900 shadow-2xl">
@@ -387,7 +395,17 @@ function PreCheckoutCustomerDialog({
     );
 }
 
-function DiscountItemControl({ productId, currentDiscount, onApply }: { productId: string, currentDiscount: number, onApply: (id: string, d: number) => void }) {
+function DiscountItemControl({
+    productId,
+    currentDiscount,
+    onApply,
+    touch = false,
+}: {
+    productId: string;
+    currentDiscount: number;
+    onApply: (id: string, d: number) => void;
+    touch?: boolean;
+}) {
     const [tempVal, setTempVal] = useState(currentDiscount > 0 ? currentDiscount.toString() : "");
     const [isOpen, setIsOpen] = useState(false);
 
@@ -410,9 +428,16 @@ function DiscountItemControl({ productId, currentDiscount, onApply }: { productI
                     type="button"
                     variant="ghost" 
                     size="icon" 
-                    className={cn("h-8 w-8 sm:h-7 sm:w-7", currentDiscount > 0 ? "text-amber-700 bg-amber-100" : "text-slate-400 hover:text-slate-700")}
+                    title="Descuento por unidad"
+                    aria-label="Descuento por unidad"
+                    className={cn(
+                        touch ? "h-9 w-9 rounded-lg" : "h-7 w-7 rounded-lg inline-flex items-center justify-center transition-all duration-150 active:scale-95",
+                        currentDiscount > 0
+                            ? "text-amber-700 bg-amber-100 hover:bg-amber-200/70"
+                            : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                    )}
                 >
-                    <BadgePercent className="h-3.5 w-3.5" />
+                    <BadgePercent className="w-3.5 h-3.5" />
                 </Button>
             </PopoverTrigger>
             <PopoverContent className="w-48 p-3 bg-white border-slate-200 shadow-xl text-slate-900" align="end">
@@ -536,10 +561,12 @@ function CartLineActions({
     onUpdateDiscount: (productId: string, discount: number) => void;
     touch?: boolean;
 }) {
-    const sizeClass = touch ? "h-9 w-9" : "h-8 w-8 sm:h-7 sm:w-7";
+    const baseBtnClass = touch
+        ? "h-9 w-9 rounded-lg inline-flex items-center justify-center transition-all duration-150 active:scale-95"
+        : "h-7 w-7 rounded-lg inline-flex items-center justify-center transition-all duration-150 active:scale-95";
 
     return (
-        <div className="flex items-center gap-0.5">
+        <div className="flex items-center justify-end gap-1">
             <TooltipProvider>
                 {canGiveDiscounts && hasPromoAvailable && !item.isCustom && (
                     <Tooltip>
@@ -548,10 +575,17 @@ function CartLineActions({
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                className={cn(sizeClass, item.isPromo ? "text-blue-600 bg-blue-100" : "text-slate-400 hover:text-slate-700")}
+                                title="Activar Tasa de Reposición (Oferta)"
+                                aria-label="Activar Tasa de Reposición (Oferta)"
+                                className={cn(
+                                    baseBtnClass,
+                                    item.isPromo
+                                        ? "text-blue-600 bg-blue-100 hover:bg-blue-200/70"
+                                        : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                                )}
                                 onClick={() => onTogglePromo(item.productId)}
                             >
-                                <TicketPercent className="h-3.5 w-3.5" />
+                                <TicketPercent className="w-3.5 h-3.5" />
                             </Button>
                         </TooltipTrigger>
                         <TooltipContent><p>Activar Tasa de Reposición (Oferta)</p></TooltipContent>
@@ -564,6 +598,7 @@ function CartLineActions({
                             productId={item.productId}
                             currentDiscount={item.discount || 0}
                             onApply={onUpdateDiscount}
+                            touch={touch}
                         />
 
                         <Tooltip>
@@ -572,10 +607,17 @@ function CartLineActions({
                                     type="button"
                                     variant="ghost"
                                     size="icon"
-                                    className={cn(sizeClass, item.isGift ? "text-emerald-600 bg-emerald-100" : "text-slate-400 hover:text-slate-700")}
+                                    title="Marcar como Obsequio"
+                                    aria-label="Marcar como Obsequio"
+                                    className={cn(
+                                        baseBtnClass,
+                                        item.isGift
+                                            ? "text-emerald-600 bg-emerald-100 hover:bg-emerald-200/70"
+                                            : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                                    )}
                                     onClick={() => onToggleGift(item.productId)}
                                 >
-                                    <Gift className="h-3.5 w-3.5" />
+                                    <Gift className="w-3.5 h-3.5" />
                                 </Button>
                             </TooltipTrigger>
                             <TooltipContent><p>Marcar como Obsequio</p></TooltipContent>
@@ -589,10 +631,12 @@ function CartLineActions({
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className={cn(sizeClass, "text-slate-400 hover:text-rose-600 hover:bg-rose-50")}
+                            title="Quitar del carrito"
+                            aria-label="Quitar del carrito"
+                            className={cn(baseBtnClass, "text-slate-500 hover:text-red-600 hover:bg-red-50")}
                             onClick={() => onRemoveItem(item.productId, item.isRepair)}
                         >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <Trash2 className="w-3.5 h-3.5" />
                         </Button>
                     </TooltipTrigger>
                     <TooltipContent><p>Quitar del carrito</p></TooltipContent>
@@ -1142,15 +1186,15 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
   };
 
   return (
-    <div className="flex flex-col h-full bg-white text-slate-900 border-r border-slate-200/90">
-        <div className="px-3.5 py-2.5 sm:px-4 border-b border-slate-200/90 bg-slate-50/80 flex justify-between items-center">
-            <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                    <ShoppingCart className="w-3.5 h-3.5 text-blue-600" />
-                    Artículos en Caja
+    <div className="flex flex-col h-full bg-white text-slate-900 border-r border-slate-200/80">
+        <div className="px-3.5 py-2.5 sm:px-4 border-b border-slate-200/80 bg-slate-50/80 flex justify-between items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+                <span className="truncate text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                    <ShoppingCart className="w-3.5 h-3.5 shrink-0 text-blue-600" />
+                    <span className="truncate">Artículos en Caja</span>
                 </span>
                 {cart.length > 0 && (
-                    <span className="inline-flex items-center justify-center rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-medium text-blue-700">
+                    <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-blue-700">
                         {cartCount}
                     </span>
                 )}
@@ -1298,10 +1342,10 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
         <Table>
             <TableHeader className="bg-slate-50/90 border-b border-slate-200/90">
                 <TableRow className="border-b border-slate-200/80 hover:bg-transparent">
-                    <TableHead className="w-[50%] text-[11px] font-medium text-slate-500">Producto</TableHead>
-                    <TableHead className="text-center text-[11px] font-medium text-slate-500">Cant / Peso</TableHead>
-                    <TableHead className="text-right text-[11px] font-medium text-slate-500">Total</TableHead>
-                    <TableHead className="w-[100px] text-right text-[11px] font-medium text-slate-500">Acciones</TableHead>
+                    <TableHead className="min-w-0 pl-3.5 pr-2 text-[11px] font-medium whitespace-nowrap text-slate-500">Producto</TableHead>
+                    <TableHead className="w-[104px] px-1.5 text-center text-[11px] font-medium whitespace-nowrap text-slate-500">Cant / Peso</TableHead>
+                    <TableHead className="w-[72px] px-1.5 text-right text-[11px] font-medium whitespace-nowrap text-slate-500">Total</TableHead>
+                    <TableHead className="w-[116px] pl-1.5 pr-3 text-right text-[11px] font-medium whitespace-nowrap text-slate-500">Acciones</TableHead>
                 </TableRow>
             </TableHeader>
             <TableBody>
@@ -1326,71 +1370,69 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
                             item.isWarranty && "bg-amber-50/50",
                             item.isPromo && "bg-blue-50/50"
                         )}>
-                            <TableCell className="text-xs py-2.5">
-                                <div className="flex flex-col gap-1">
-                                    <span className={cn("text-slate-800 font-medium leading-snug", (item.isGift || item.isWarranty) && "line-through text-slate-400")}>{item.name}</span>
+                            <TableCell className="min-w-0 pl-3.5 pr-2 py-2.5 text-xs">
+                                <div className="flex min-w-0 flex-col gap-1">
+                                    <span className={cn("line-clamp-2 break-words text-slate-800 font-medium leading-snug", (item.isGift || item.isWarranty) && "line-through text-slate-400")}>{item.name}</span>
                                     <div className="flex flex-wrap gap-1">
                                         {item.isPromo && <Badge className="bg-blue-600 text-white text-[10px] h-4 px-1.5 font-medium">Oferta</Badge>}
-                                        {(item.discount || 0) > 0 && <Badge variant="outline" className="text-[10px] h-4 px-1.5 border-amber-300 bg-amber-50 text-amber-700 font-medium">-${(item.discount ?? 0).toFixed(2)}</Badge>}
+                                        {(item.discount || 0) > 0 && <Badge variant="outline" className="text-[10px] h-4 px-1.5 border-amber-300 bg-amber-50 text-amber-700 font-medium tabular-nums">-${(item.discount ?? 0).toFixed(2)}</Badge>}
                                         {item.isGift && <Badge className="bg-emerald-600 text-white text-[10px] h-4 px-1.5 font-medium">Obsequio</Badge>}
                                         {item.isWarranty && <Badge className="bg-amber-600 text-white text-[10px] h-4 px-1.5 font-medium">Garantía</Badge>}
                                         {item.isRepair && <Badge variant="outline" className="text-[10px] h-4 px-1.5 border-blue-300 bg-blue-50 text-blue-700 font-medium">Reparación</Badge>}
                                     </div>
                                 </div>
                             </TableCell>
-                            <TableCell className="text-center px-1">
+                            <TableCell className="w-[104px] px-1.5 py-2 text-center">
                                 <div className="flex flex-col items-center gap-0.5">
-                                    <div className="flex items-center gap-0.5 justify-center">
+                                    <div className="flex items-center justify-center gap-1">
                                         <Button
                                             type="button"
                                             variant="outline"
                                             size="icon"
-                                            className="h-6 w-6 rounded-md border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 active:scale-95 shrink-0"
+                                            className="h-7 w-7 rounded-lg border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-all duration-150 active:scale-95 shrink-0"
                                             onClick={() => onUpdateQuantity(item.productId, Math.max(1, item.quantity - 1))}
                                             disabled={item.isRepair || item.quantity <= 1}
                                             aria-label="Disminuir cantidad"
                                             title="Disminuir"
                                         >
-                                            <Minus className="h-2.5 w-2.5" />
+                                            <Minus className="h-3 w-3" />
                                         </Button>
                                         <CartQuantityInput
                                             quantity={item.quantity}
                                             disabled={item.isRepair}
                                             onUpdate={(qty) => onUpdateQuantity(item.productId, qty)}
-                                            className="w-10 border border-slate-200 bg-white text-slate-800 font-semibold rounded-md text-center text-xs h-6 shadow-2xs focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                                            className="h-7 w-10 px-1 border border-slate-200 bg-white text-slate-800 font-semibold text-xs text-center tabular-nums rounded-lg shadow-2xs focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                                             ariaLabel={`Cantidad de ${item.name}`}
                                         />
                                         <Button
                                             type="button"
                                             variant="outline"
                                             size="icon"
-                                            className="h-6 w-6 rounded-md border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 active:scale-95 shrink-0"
+                                            className="h-7 w-7 rounded-lg border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-all duration-150 active:scale-95 shrink-0"
                                             onClick={() => onUpdateQuantity(item.productId, item.quantity + 1)}
                                             disabled={item.isRepair}
                                             aria-label="Aumentar cantidad"
                                             title="Aumentar"
                                         >
-                                            <Plus className="h-2.5 w-2.5" />
+                                            <Plus className="h-3 w-3" />
                                         </Button>
                                     </div>
                                     {unitLabel && <span className="text-[10px] font-normal text-slate-500">{unitLabel}</span>}
                                 </div>
                             </TableCell>
-                            <TableCell className="text-right font-medium text-xs tabular-nums text-slate-800">
+                            <TableCell className="w-[72px] px-1.5 py-2 text-right font-medium text-xs tabular-nums whitespace-nowrap text-slate-800">
                                 {getSymbol()}{formatCurrency(getPrice(item) * item.quantity)}
                             </TableCell>
-                            <TableCell className="text-right">
-                                <div className="flex justify-end">
-                                    <CartLineActions
-                                        item={item}
-                                        hasPromoAvailable={hasPromoAvailable}
-                                        canGiveDiscounts={canGiveDiscounts}
-                                        onTogglePromo={onTogglePromo}
-                                        onToggleGift={onToggleGift}
-                                        onRemoveItem={onRemoveItem}
-                                        onUpdateDiscount={onUpdateDiscount}
-                                    />
-                                </div>
+                            <TableCell className="w-[116px] pl-1.5 pr-3 py-2 text-right">
+                                <CartLineActions
+                                    item={item}
+                                    hasPromoAvailable={hasPromoAvailable}
+                                    canGiveDiscounts={canGiveDiscounts}
+                                    onTogglePromo={onTogglePromo}
+                                    onToggleGift={onToggleGift}
+                                    onRemoveItem={onRemoveItem}
+                                    onUpdateDiscount={onUpdateDiscount}
+                                />
                             </TableCell>
                         </TableRow>
                     );
@@ -1439,12 +1481,12 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
                     setIsCustomerPromptOpen(true);
                 }
             }}
-            className="h-11 w-full text-sm font-medium rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-sm shadow-emerald-500/25 active:scale-[0.99] transition-all flex items-center justify-center gap-2" 
+            className="h-11 w-full text-sm font-medium rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-sm shadow-emerald-500/25 transition-all duration-150 active:scale-[0.98] flex items-center justify-center gap-2" 
             disabled={cart.length === 0 || isSupervisorMode}
         >
             <span>{isSupervisorMode ? 'Cobro pausado (Modo Supervisor)' : 'Pagar Compra'}</span>
             {!isSupervisorMode && (
-                <span className="text-xs font-normal opacity-90">({cartCount} {cartCount === 1 ? 'artículo' : 'artículos'})</span>
+                <span className="text-xs font-normal tabular-nums opacity-90">({cartCount} {cartCount === 1 ? 'artículo' : 'artículos'})</span>
             )}
         </Button>
 
@@ -1480,13 +1522,14 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
         <div className="grid grid-cols-2 gap-2">
             {onHoldSale && (
                 <HoldSaleDialog onHoldSale={onHoldSale} disabled={cart.length === 0 || cart.some(c => c.isRepair)}>
-                    <Button variant="outline" size="sm" className="w-full text-xs h-8 rounded-lg border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium shadow-2xs">
-                        <ParkingSquare className="mr-1.5 h-3.5 w-3.5 text-blue-600" /> Aparcar Venta
+                    <Button variant="outline" size="sm" className="w-full min-w-0 truncate text-xs h-8 rounded-lg border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium shadow-2xs transition-all duration-150 active:scale-[0.98]">
+                        <ParkingSquare className="mr-1.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
+                        <span className="truncate">Aparcar Venta</span>
                     </Button>
                 </HoldSaleDialog>
             )}
-            <Button variant="ghost" size="sm" className="w-full text-xs text-slate-500 hover:text-rose-600 hover:bg-rose-50 h-8 rounded-lg font-normal transition-colors" onClick={handleClearCart} disabled={cart.length === 0}>
-                Vaciar Carrito
+            <Button variant="ghost" size="sm" className="w-full min-w-0 truncate text-xs text-slate-500 hover:text-rose-600 hover:bg-rose-50 h-8 rounded-lg font-medium transition-all duration-150 active:scale-[0.98]" onClick={handleClearCart} disabled={cart.length === 0}>
+                <span className="truncate">Vaciar Carrito</span>
             </Button>
         </div>
       </div>

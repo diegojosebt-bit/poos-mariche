@@ -151,7 +151,7 @@ export function ProductGrid({ products, onProductSelect, isLoading, mutateProduc
 
         <div className="relative flex-1 min-h-0">
           <ScrollArea className="h-full">
-            <div className="grid grid-cols-1 gap-1.5 pr-2 sm:grid-cols-2 sm:gap-2 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-1.5 pr-2 sm:grid-cols-2 sm:gap-2 md:grid-cols-1 lg:grid-cols-[repeat(auto-fill,minmax(175px,1fr))] 2xl:grid-cols-4 lg:gap-3">
                 {isLoading ? (
                     Array.from({ length: 18 }).map((_, i) => (
                         <Card key={`skeleton-${i}`} className="h-[120px] bg-white border-slate-200 shadow-2xs">

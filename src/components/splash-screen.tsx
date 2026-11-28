@@ -9,12 +9,14 @@ export function SplashScreen({ exiting = false }: { exiting?: boolean }) {
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/40 to-transparent" />
 
       <div className="relative flex flex-col items-center px-6">
-        {/* eslint-disable-next-line @next/next/no-img-element -- asset local */}
+        {/* eslint-disable-next-line @next/next/no-img-element -- asset local optimizado en WebP */}
         <img
-          src="/logo.png"
+          src="/logo.webp"
           alt=""
-          width={512}
-          height={512}
+          width={128}
+          height={128}
+          fetchPriority="high"
+          decoding="async"
           className="mm-splash-logo w-28 sm:w-32"
           draggable={false}
         />

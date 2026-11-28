@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
-import * as XLSX from "xlsx";
 import { format, startOfDay, endOfDay, isWithinInterval, subDays, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import { es } from "date-fns/locale";
 import { 
@@ -227,7 +226,7 @@ export function ExportRepairsDialog({ repairs: initialRepairs }: ExportRepairsDi
   }, [filteredData, profitMarginPercent, bcvRate]);
 
   // Generador del archivo Excel
-  const handleExport = () => {
+  const handleExport = async () => {
     if (!ensureOnline(toast, 'Exportar reparaciones')) return;
     if (filteredData.length === 0) {
       toast({
@@ -241,6 +240,7 @@ export function ExportRepairsDialog({ repairs: initialRepairs }: ExportRepairsDi
     setIsExporting(true);
 
     try {
+      const XLSX = await import("xlsx");
       const marginFactor = Number(profitMarginPercent || 0) / 100;
 
       // Generar filas para la hoja de cálculo con la fórmula exacta de ganancia real

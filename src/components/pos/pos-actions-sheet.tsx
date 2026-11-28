@@ -13,11 +13,22 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { PriceCalculatorDialog } from "@/components/tools/price-calculator-dialog";
-import { CustomItemDialog } from "@/components/pos/custom-item-dialog";
-import { HeldSalesSheet } from "@/components/pos/held-sales-sheet";
+import dynamic from "next/dynamic";
 import { useDashboardStore } from "@/contexts/dashboard-context";
 import { hasCashierSystemActive, canOperatorPerform } from "@/lib/cashiers";
+
+const PriceCalculatorDialog = dynamic(
+  () => import("@/components/tools/price-calculator-dialog").then((m) => m.PriceCalculatorDialog),
+  { ssr: false }
+);
+const CustomItemDialog = dynamic(
+  () => import("@/components/pos/custom-item-dialog").then((m) => m.CustomItemDialog),
+  { ssr: false }
+);
+const HeldSalesSheet = dynamic(
+  () => import("@/components/pos/held-sales-sheet").then((m) => m.HeldSalesSheet),
+  { ssr: false }
+);
 
 /**
  * Acciones secundarias del punto de venta en móvil.

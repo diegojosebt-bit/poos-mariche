@@ -1,46 +1,47 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import { SWRConfig } from 'swr';
 import { FirebaseClientProvider, useFirebase } from '@/firebase';
-import { AuthView } from '@/components/auth-view';
 import { Toaster } from '@/components/ui/toaster';
 import { ReadMeterPill } from '@/components/debug/read-meter-pill';
 import { SplashScreen } from '@/components/splash-screen';
 import { PwaInstallProvider } from '@/contexts/pwa-install-context';
 
+const AuthView = dynamic(
+  () => import('@/components/auth-view').then((mod) => mod.AuthView),
+  { ssr: false }
+);
+
 function AppContent({ children }: { children: React.ReactNode }) {
   const { user, isUserLoading } = useFirebase();
   const [mounted, setMounted] = useState(false);
-  const [minSplashDone, setMinSplashDone] = useState(false);
   const [hideSplash, setHideSplash] = useState(false);
   const [bootTimedOut, setBootTimedOut] = useState(false);
 
   useEffect(() => {
     setMounted(true);
-    const reduced = typeof window !== 'undefined'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const timer = setTimeout(() => setMinSplashDone(true), reduced ? 300 : 1600);
     const bootTimer = setTimeout(() => setBootTimedOut(true), 4500);
     return () => {
-      clearTimeout(timer);
       clearTimeout(bootTimer);
     };
   }, []);
 
-  // Failsafe: si Firebase no responde, no dejar el splash infinito.
-  const appReady = mounted && (!isUserLoading || bootTimedOut);
+  // El splash solo se muestra mientras authLoading === true (con failsafe por si Firebase no responde).
+  const authLoading = isUserLoading && !bootTimedOut;
+  const appReady = mounted && !authLoading;
 
   useEffect(() => {
-    if (!appReady || !minSplashDone) return;
-    const timer = setTimeout(() => setHideSplash(true), 250);
+    if (!appReady) return;
+    const timer = setTimeout(() => setHideSplash(true), 150);
     return () => clearTimeout(timer);
-  }, [appReady, minSplashDone]);
+  }, [appReady]);
 
   return (
     <>
       {appReady ? (user ? <>{children}</> : <AuthView />) : null}
-      {!hideSplash && <SplashScreen exiting={appReady && minSplashDone} />}
+      {!hideSplash && <SplashScreen exiting={appReady} />}
     </>
   );
 }

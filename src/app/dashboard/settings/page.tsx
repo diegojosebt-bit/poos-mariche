@@ -28,7 +28,6 @@ import { useEffect, useState, useMemo } from "react";
 import type { Product } from "@/lib/types";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import * as XLSX from "xlsx";
 import { Textarea } from "@/components/ui/textarea";
 import { SecurityGate } from "@/components/security-gate";
 import { ensureOnline } from "@/lib/offline-guard";
@@ -255,6 +254,7 @@ function SettingsContent() {
                 return;
             }
 
+            const XLSX = await import("xlsx");
             const worksheet = XLSX.utils.json_to_sheet(prods);
             const workbook = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(workbook, worksheet, "Inventario");
@@ -267,8 +267,9 @@ function SettingsContent() {
         }
     };
 
-    const handleExportSettings = () => {
+    const handleExportSettings = async () => {
         if (!settings) return;
+        const XLSX = await import("xlsx");
         const worksheet = XLSX.utils.json_to_sheet([settings]);
         const workbook = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(workbook, worksheet, "Configuracion");

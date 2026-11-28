@@ -10,14 +10,28 @@ import { useToast } from "@/hooks/use-toast";
 import { useRouter } from "next/navigation";
 import { useCollection, useFirebase, useMemoFirebase, deleteDocumentNonBlocking, setDocumentNonBlocking } from "@/firebase";
 import { collection, doc, query, limit, orderBy, runTransaction } from "firebase/firestore";
+import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
 import { Calculator, Plus, RefreshCw, SlidersHorizontal } from "lucide-react";
-import { HeldSalesSheet } from "@/components/pos/held-sales-sheet";
-import { POSActionsSheet } from "@/components/pos/pos-actions-sheet";
 import { AddToCartFlash } from "@/components/pos/add-to-cart-flash";
-import { PriceCalculatorDialog } from "@/components/tools/price-calculator-dialog";
-import { CustomItemDialog } from "@/components/pos/custom-item-dialog";
 import { SecurityGate } from "@/components/security-gate";
+
+const HeldSalesSheet = dynamic(
+    () => import("@/components/pos/held-sales-sheet").then((m) => m.HeldSalesSheet),
+    { ssr: false }
+);
+const POSActionsSheet = dynamic(
+    () => import("@/components/pos/pos-actions-sheet").then((m) => m.POSActionsSheet),
+    { ssr: false }
+);
+const PriceCalculatorDialog = dynamic(
+    () => import("@/components/tools/price-calculator-dialog").then((m) => m.PriceCalculatorDialog),
+    { ssr: false }
+);
+const CustomItemDialog = dynamic(
+    () => import("@/components/pos/custom-item-dialog").then((m) => m.CustomItemDialog),
+    { ssr: false }
+);
 import { useDashboardStore } from "@/contexts/dashboard-context";
 import { useCurrency } from '@/hooks/use-currency';
 import { usePagedQuery } from '@/lib/firestore/use-paged-query';
@@ -529,9 +543,9 @@ function POSContent() {
                 </div>
             </div>
 
-            <main className="flex-1 flex flex-col md:grid md:grid-cols-12 overflow-hidden bg-slate-100/70">
+            <main className="flex-1 flex flex-col md:grid md:grid-cols-12 lg:grid-cols-[400px_1fr] xl:grid-cols-[435px_1fr] 2xl:grid-cols-[470px_1fr] overflow-hidden bg-slate-100/70">
                 <div className={cn(
-                    "order-1 md:order-2 md:col-span-5 lg:col-span-5 xl:col-span-7 2xl:col-span-8 p-2 sm:p-3 xl:p-4 overflow-hidden flex flex-col flex-1 min-h-0 bg-slate-100/60",
+                    "order-1 md:order-2 md:col-span-5 lg:col-span-1 p-2 sm:p-3 xl:p-4 overflow-hidden flex flex-col flex-1 min-w-0 min-h-0 bg-slate-100/60",
                     mobilePane === 'cart' && "hidden md:flex"
                 )}>
                      <ProductGrid 
@@ -547,7 +561,7 @@ function POSContent() {
                     />
                 </div>
                 <div className={cn(
-                    "order-2 md:order-1 md:col-span-7 lg:col-span-7 xl:col-span-5 2xl:col-span-4 bg-white border-t md:border-t-0 md:border-r border-slate-200/80 flex flex-col flex-1 min-h-0 md:h-full",
+                    "order-2 md:order-1 md:col-span-7 lg:col-span-1 lg:w-[400px] xl:w-[435px] 2xl:w-[470px] shrink-0 bg-white border-t md:border-t-0 md:border-r border-slate-200/80 flex flex-col flex-1 min-w-0 min-h-0 md:h-full",
                     mobilePane === 'products' && "hidden md:flex"
                 )}>
                     <CartDisplay 

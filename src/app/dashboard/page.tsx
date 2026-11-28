@@ -1,13 +1,24 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { PageHeader } from "@/components/page-header";
-import MonthlyActivityOverview, { type MonthlyDayPoint } from "@/components/dashboard/monthly-activity-overview";
+import type { MonthlyDayPoint } from "@/components/dashboard/monthly-activity-overview";
 import { useDoc, useFirebase, useMemoFirebase } from "@/firebase";
 import { doc } from "firebase/firestore";
 import { monthKey } from "@/lib/firestore/rollups";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { useMemo } from "react";
+
+const MonthlyActivityOverview = dynamic(
+    () => import("@/components/dashboard/monthly-activity-overview"),
+    {
+        ssr: false,
+        loading: () => (
+            <div className="h-[340px] w-full animate-pulse rounded-2xl border border-slate-200/80 bg-white/60 p-6" />
+        ),
+    }
+);
 
 type MonthlyStats = {
     salesUSD?: number;

@@ -10,14 +10,15 @@ type AppLogoProps = Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "alt">;
  * Los iconos derivados (favicon, PWA, iOS) se generan con
  * `scripts/generate-brand-assets.py`.
  */
-export function AppLogo({ className, ...props }: AppLogoProps) {
+export function AppLogo({ className, width = 36, height = 36, ...props }: AppLogoProps) {
   return (
-    // eslint-disable-next-line @next/next/no-img-element -- asset local, sin optimizacion necesaria
+    // eslint-disable-next-line @next/next/no-img-element -- asset local optimizado en WebP
     <img
-      src="/logo.png"
+      src="/logo.webp"
       alt="Cobranza Online"
-      width={512}
-      height={512}
+      width={width}
+      height={height}
+      decoding="async"
       draggable={false}
       className={cn("shrink-0 select-none object-contain", className)}
       {...props}

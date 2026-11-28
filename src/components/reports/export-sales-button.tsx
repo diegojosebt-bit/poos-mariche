@@ -14,7 +14,6 @@ import { Calendar } from "@/components/ui/calendar";
 import { Calendar as CalendarIcon, FileDown } from "lucide-react";
 import type { Product, Sale, RepairJob, Fiado } from "@/lib/types";
 import { es } from "date-fns/locale";
-import * as XLSX from "xlsx";
 import { useToast } from "@/hooks/use-toast";
 import { useCurrency } from "@/hooks/use-currency";
 import { ensureOnline } from "@/lib/offline-guard";
@@ -330,6 +329,7 @@ export function ExportSalesButton({ products, repairJobs, fiados }: ExportSalesB
         return dateA - dateB;
     });
 
+    const XLSX = await import("xlsx");
     const worksheet = XLSX.utils.json_to_sheet(dataToExport);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "Ventas_CobranzaOnline");
