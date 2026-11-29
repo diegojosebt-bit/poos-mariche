@@ -6,7 +6,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-export type DraftKind = "repair" | "product";
+export type DraftKind = "repair" | "product" | "reconciliation";
 
 type Draft = {
   values: Record<string, unknown>;
@@ -128,7 +128,12 @@ export function DraftRestorePill() {
   if (!mounted || formOpen || entries.length === 0) return null;
 
   const restore = (kind: DraftKind) => {
-    const path = kind === "repair" ? "/dashboard/repairs" : "/dashboard/inventory";
+    const path =
+      kind === "repair"
+        ? "/dashboard/repairs"
+        : kind === "reconciliation"
+          ? "/dashboard/reports"
+          : "/dashboard/inventory";
     router.push(`${path}?restoreDraft=${kind}&t=${Date.now()}`);
   };
 
@@ -149,7 +154,11 @@ export function DraftRestorePill() {
             className="h-9 rounded-full px-3.5 text-[10px] font-black uppercase tracking-wide text-primary-foreground hover:bg-white/15 hover:!text-primary-foreground"
             onClick={() => restore(kind)}
           >
-            {kind === "repair" ? "Restaurar reparación" : "Restaurar producto"}
+            {kind === "repair"
+              ? "Restaurar reparación"
+              : kind === "reconciliation"
+                ? "Restaurar cierre de turno"
+                : "Restaurar producto"}
           </Button>
           <Button
             type="button"

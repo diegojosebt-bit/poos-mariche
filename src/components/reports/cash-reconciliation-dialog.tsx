@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import type { Sale, PaymentMethod, DailyReconciliation, ReconciliationPaymentMethodSummary, UserProfile } from "@/lib/types";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog";
@@ -17,8 +18,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { cn } from "@/lib/utils";
 import { ReconciliationTicket, handlePrintReconciliation } from "./reconciliation-ticket";
 import { useDashboardStore } from "@/contexts/dashboard-context";
+import { persistDraft, useDraftModals } from "@/contexts/draft-modals-context";
 import { queryCache } from "@/lib/firestore/query-cache";
-import { hasCashierSystemActive, OWNER_OPERATOR_ID } from "@/lib/cashiers";
+import { canOperatorPerform, hasCashierSystemActive, OWNER_OPERATOR_ID } from "@/lib/cashiers";
 import { ensureOnline } from "@/lib/offline-guard";
 
 type CashReconciliationDialogProps = {
@@ -41,7 +43,14 @@ export function CashReconciliationDialog({ openSales, targetCashierId, targetCas
   const { firestore, user } = useFirebase();
   const { toast } = useToast();
   const { updateCachedItem, addItemToCache, setSettings, settings, profile, activeOperator, registerName } = useDashboardStore();
+  const { drafts, saveDraft, clearDraft, setFormOpen } = useDraftModals();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const handledRestoreRef = useRef<string | null>(null);
+  const keepDraftRef = useRef(false);
   const cashierMode = hasCashierSystemActive(profile);
+  const currentOperatorId = activeOperator?.id || OWNER_OPERATOR_ID;
+  const isAdminOrOwner = !cashierMode || !activeOperator || activeOperator.isOwner || canOperatorPerform(activeOperator, 'canViewAllCashiersReports');
   const closingCashierId = targetCashierId || activeOperator?.id || OWNER_OPERATOR_ID;
   const closingCashierName = targetCashierName || activeOperator?.name || profile?.accountName || 'Dueño';
   const currency = useCurrency();
@@ -61,6 +70,56 @@ export function CashReconciliationDialog({ openSales, targetCashierId, targetCas
     'Tarjeta / Pago Móvil': 0,
     'USDT / Crypto': 0,
   });
+
+  useEffect(() => {
+    setFormOpen(isOpen);
+  }, [isOpen, setFormOpen]);
+
+  useEffect(() => () => setFormOpen(false), [setFormOpen]);
+
+  const restoreToken = searchParams.get('restoreDraft') === 'reconciliation'
+    ? (searchParams.get('t') || 'legacy')
+    : null;
+
+  useEffect(() => {
+    if (!restoreToken || !drafts.reconciliation) return;
+    if (handledRestoreRef.current === restoreToken) return;
+
+    handledRestoreRef.current = restoreToken;
+    const draftValues = drafts.reconciliation.values as {
+      countedAmounts?: Partial<Record<PaymentMethod, number>>;
+      notes?: string;
+      showAllMethods?: boolean;
+      closingCashierId?: string;
+    };
+
+    const draftCashierId = draftValues?.closingCashierId;
+    if (
+      cashierMode &&
+      draftCashierId &&
+      draftCashierId !== currentOperatorId &&
+      !isAdminOrOwner
+    ) {
+      clearDraft('reconciliation');
+      router.replace('/dashboard/reports', { scroll: false });
+      return;
+    }
+
+    setCountedAmounts({
+      'Efectivo USD': Number(draftValues?.countedAmounts?.['Efectivo USD']) || 0,
+      'Efectivo Bs': Number(draftValues?.countedAmounts?.['Efectivo Bs']) || 0,
+      'Tarjeta': Number(draftValues?.countedAmounts?.['Tarjeta']) || 0,
+      'Pago Móvil': Number(draftValues?.countedAmounts?.['Pago Móvil']) || 0,
+      'Transferencia': Number(draftValues?.countedAmounts?.['Transferencia']) || 0,
+      'Tarjeta / Pago Móvil': Number(draftValues?.countedAmounts?.['Tarjeta / Pago Móvil']) || 0,
+      'USDT / Crypto': Number(draftValues?.countedAmounts?.['USDT / Crypto']) || 0,
+    });
+    setNotes(typeof draftValues?.notes === 'string' ? draftValues.notes : '');
+    setShowAllMethods(Boolean(draftValues?.showAllMethods));
+    setCompletedReconciliation(null);
+    setIsOpen(true);
+    router.replace('/dashboard/reports', { scroll: false });
+  }, [restoreToken, drafts.reconciliation, cashierMode, currentOperatorId, isAdminOrOwner, clearDraft, router]);
 
   const {
     expectedAmounts,
@@ -146,10 +205,24 @@ export function CashReconciliationDialog({ openSales, targetCashierId, targetCas
     setCountedAmounts(prev => ({ ...prev, [method]: parseFloat(value) || 0 }));
   };
 
+  const handleMinimize = () => {
+    const payload = {
+      countedAmounts,
+      notes,
+      showAllMethods,
+      closingCashierId,
+    };
+    keepDraftRef.current = true;
+    persistDraft('reconciliation', payload);
+    saveDraft('reconciliation', payload);
+    setIsOpen(false);
+  };
+
   const handleFinishAndReset = () => {
     setIsOpen(false);
     setCompletedReconciliation(null);
     setNotes("");
+    setShowAllMethods(false);
     setCountedAmounts({
       'Efectivo USD': 0,
       'Efectivo Bs': 0,
@@ -159,6 +232,20 @@ export function CashReconciliationDialog({ openSales, targetCashierId, targetCas
       'Tarjeta / Pago Móvil': 0,
       'USDT / Crypto': 0,
     });
+    clearDraft('reconciliation');
+  };
+
+  const handleDialogOpenChange = (open: boolean) => {
+    if (open) {
+      setIsOpen(true);
+      return;
+    }
+    if (keepDraftRef.current) {
+      keepDraftRef.current = false;
+      setIsOpen(false);
+      return;
+    }
+    handleFinishAndReset();
   };
   
   const onPrint = () => {
@@ -196,6 +283,7 @@ export function CashReconciliationDialog({ openSales, targetCashierId, targetCas
             title: "Turno ya cerrado",
             description: "Estas ventas ya fueron cerradas en otro equipo o pestaña. Se actualizó la vista.",
           });
+          clearDraft('reconciliation');
           setIsClosing(false);
           setIsOpen(false);
           return;
@@ -302,6 +390,7 @@ export function CashReconciliationDialog({ openSales, targetCashierId, targetCas
       }
 
       toast({ title: "Caja Cerrada", description: `Se procesaron ${transactionCount} transacciones.` });
+      clearDraft('reconciliation');
       setCompletedReconciliation(newReconciliation);
     } catch (error) {
       toast({ variant: "destructive", title: "Error al cerrar", description: "Ocurrió un error al guardar el cierre." });
@@ -311,7 +400,7 @@ export function CashReconciliationDialog({ openSales, targetCashierId, targetCas
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={(val) => !val ? handleFinishAndReset() : setIsOpen(true)}>
+    <Dialog open={isOpen} onOpenChange={handleDialogOpenChange}>
       <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 sm:p-4 shadow-sm space-y-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -367,7 +456,12 @@ export function CashReconciliationDialog({ openSales, targetCashierId, targetCas
         )}
       </div>
 
-      <DialogContent className="w-[calc(100%-1.5rem)] sm:max-w-3xl max-h-[90dvh] flex flex-col gap-0 p-0 sm:p-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+      <DialogContent
+        className="w-[calc(100%-1.5rem)] sm:max-w-3xl max-h-[90dvh] flex flex-col gap-0 p-0 sm:p-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+        onPointerDownOutside={(e) => e.preventDefault()}
+        onEscapeKeyDown={(e) => e.preventDefault()}
+        onMinimize={!completedReconciliation ? handleMinimize : undefined}
+      >
         {completedReconciliation ? (
             <div className="flex flex-col max-h-[90dvh] overflow-hidden bg-white">
                 <div className="px-4 py-4 sm:px-6 border-b border-slate-100 bg-white pr-14">
@@ -398,8 +492,8 @@ export function CashReconciliationDialog({ openSales, targetCashierId, targetCas
             </div>
         ) : (
             <div className="flex flex-col max-h-[90dvh] overflow-hidden bg-white">
-                <div className="px-4 py-4 sm:px-6 border-b border-slate-100 bg-white pr-14">
-                    <DialogHeader className="space-y-0 text-left">
+                <div className="px-4 py-4 sm:px-6 border-b border-slate-100 bg-white pr-24 sm:pr-16">
+                    <DialogHeader className="space-y-0 pr-0 text-left">
                         <div className="flex h-11 items-center gap-2.5 sm:h-auto">
                             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 via-blue-500 to-indigo-600 text-white shadow-sm">
                                 <DoorClosed className="h-4 w-4" />
@@ -586,7 +680,7 @@ export function CashReconciliationDialog({ openSales, targetCashierId, targetCas
                 </div>
 
                 <div className="flex flex-row items-center justify-end gap-2.5 border-t border-slate-100 bg-white px-4 py-3.5 sm:px-6 sm:py-3">
-                    <Button variant="outline" onClick={() => setIsOpen(false)} className="h-10 sm:h-9 flex-1 sm:flex-none rounded-xl sm:rounded-lg border-slate-200 bg-white px-4 text-xs font-medium text-slate-600 hover:bg-slate-50">
+                    <Button variant="outline" onClick={handleMinimize} className="h-10 sm:h-9 flex-1 sm:flex-none rounded-xl sm:rounded-lg border-slate-200 bg-white px-4 text-xs font-medium text-slate-600 hover:bg-slate-50">
                         Continuar vendiendo
                     </Button>
                     <Button onClick={handleCloseDay} disabled={isClosing} className="h-10 sm:h-9 flex-1 sm:flex-none rounded-xl sm:rounded-lg bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 px-5 text-xs font-medium text-white shadow-sm">

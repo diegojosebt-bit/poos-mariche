@@ -13,7 +13,11 @@ import {
     Store,
     FileSpreadsheet,
     Save,
-    Users,
+    Printer,
+    ShieldCheck,
+    Database,
+    ImagePlus,
+    Trash2,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,7 +28,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel } from "@/components/
 import { useFirebase, setDocumentNonBlocking, useMemoFirebase } from "@/firebase";
 import { useDashboardStore } from "@/contexts/dashboard-context";
 import { doc, collection, getDocs, query, orderBy, startAfter, limit, documentId } from "firebase/firestore";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useRef, type ChangeEvent } from "react";
 import type { Product } from "@/lib/types";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
@@ -32,6 +36,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { SecurityGate } from "@/components/security-gate";
 import { ensureOnline } from "@/lib/offline-guard";
 import { CashiersManager } from "@/components/settings/cashiers-manager";
+import { PrinterSettingsCard } from "@/components/settings/printer-settings-card";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -64,13 +69,73 @@ const profileSchema = z.object({
     showInfoOnReceipt: z.boolean().default(false),
     showRateOnReceipt: z.boolean().default(true),
     showTermsOnReceipt: z.boolean().default(true),
+    showTicketLogo: z.boolean().default(false),
+    ticketLogoUrl: z.string().optional(),
     printLeftMargin: z.coerce.number().min(0).max(10).default(0),
     repairWarrantyPolicy: z.string().optional(),
     repairPickupPolicy: z.string().optional(),
     repairDisclaimer: z.string().optional(),
 });
 
-type SettingsTab = 'business' | 'finance' | 'team';
+type SettingsTab = 'business' | 'printing' | 'team' | 'backup';
+
+/**
+ * Redimensiona y comprime un logo en `<canvas>` a máximo 240px de ancho
+ * (múltiplo de 8px para compatibilidad directa con ESC/POS `GS v 0`).
+ */
+async function compressTicketLogoFile(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("No se pudo leer la imagen."));
+        reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error("Formato de imagen no válido."));
+            img.onload = () => {
+                const naturalW = img.naturalWidth || img.width;
+                const naturalH = img.naturalHeight || img.height;
+                if (!naturalW || !naturalH) {
+                    reject(new Error("Dimensiones de imagen inválidas."));
+                    return;
+                }
+
+                const maxW = 240;
+                const maxH = 112;
+                let targetW = Math.min(naturalW, maxW);
+                let targetH = Math.round((naturalH * targetW) / naturalW);
+
+                if (targetH > maxH) {
+                    targetH = maxH;
+                    targetW = Math.round((naturalW * targetH) / naturalH);
+                }
+
+                const alignedW = Math.max(8, Math.min(240, Math.floor(targetW / 8) * 8));
+                const finalH = Math.max(8, targetH);
+
+                const canvas = document.createElement("canvas");
+                canvas.width = alignedW;
+                canvas.height = finalH;
+                const ctx = canvas.getContext("2d");
+                if (!ctx) {
+                    reject(new Error("No se pudo procesar el lienzo de imagen."));
+                    return;
+                }
+
+                ctx.fillStyle = "#FFFFFF";
+                ctx.fillRect(0, 0, alignedW, finalH);
+                const offsetX = Math.floor((alignedW - Math.min(alignedW, targetW)) / 2);
+                ctx.drawImage(img, offsetX, 0, Math.min(alignedW, targetW), finalH);
+
+                let dataUrl = canvas.toDataURL("image/webp", 0.82);
+                if (!dataUrl.startsWith("data:image/webp")) {
+                    dataUrl = canvas.toDataURL("image/png");
+                }
+                resolve(dataUrl);
+            };
+            img.src = String(reader.result || "");
+        };
+        reader.readAsDataURL(file);
+    });
+}
 
 export default function SettingsPage() {
     return (
@@ -89,6 +154,8 @@ function SettingsContent() {
     const [isFetchingOfficialRate, setIsFetchingOfficialRate] = useState(false);
     const [isExportingInventory, setIsExportingInventory] = useState(false);
     const [exportInventoryConfirmOpen, setExportInventoryConfirmOpen] = useState(false);
+    const [isProcessingLogo, setIsProcessingLogo] = useState(false);
+    const logoInputRef = useRef<HTMLInputElement | null>(null);
 
     const settingsRef = useMemoFirebase(
         () => (firestore && user ? doc(firestore, 'users', user.uid, 'app-settings', 'main') : null),
@@ -149,6 +216,8 @@ function SettingsContent() {
             showInfoOnReceipt: false,
             showRateOnReceipt: true,
             showTermsOnReceipt: true,
+            showTicketLogo: false,
+            ticketLogoUrl: "",
             printLeftMargin: 0,
             repairWarrantyPolicy: "",
             repairPickupPolicy: "",
@@ -183,6 +252,8 @@ function SettingsContent() {
                 showInfoOnReceipt: profile.showInfoOnReceipt || false,
                 showRateOnReceipt: profile.showRateOnReceipt !== false,
                 showTermsOnReceipt: profile.showTermsOnReceipt !== false,
+                showTicketLogo: profile.showTicketLogo || false,
+                ticketLogoUrl: profile.ticketLogoUrl || "",
                 printLeftMargin: profile.printLeftMargin || 0,
                 repairWarrantyPolicy: profile.repairWarrantyPolicy || "4 días por el servicio realizado.",
                 repairPickupPolicy: profile.repairPickupPolicy || "7 días máximo una vez notificado...",
@@ -190,11 +261,6 @@ function SettingsContent() {
             });
         }
     }, [profile, profileForm]);
-
-    const isRepairsEnabled = useMemo(
-        () => profile?.enabledModules?.includes('repairs') ?? false,
-        [profile?.enabledModules]
-    );
 
     const handleSaveSettings = async (values: z.infer<typeof settingsSchema>) => {
         if (!settingsRef) return;
@@ -220,12 +286,51 @@ function SettingsContent() {
         try {
             await setDocumentNonBlocking(userProfileRef, values, { merge: true });
             profileForm.reset(values);
-            toast({ title: "Datos del negocio y tickets guardados" });
+            toast({ title: "Cambios guardados correctamente" });
         } catch {
             toast({ variant: "destructive", title: "No se pudieron guardar los datos" });
         } finally {
             setIsSavingProfile(false);
         }
+    };
+
+    const handleLogoFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file) return;
+
+        if (!file.type.startsWith("image/")) {
+            toast({
+                variant: "destructive",
+                title: "Archivo no válido",
+                description: "Selecciona una imagen en formato PNG, JPG o WebP.",
+            });
+            return;
+        }
+
+        setIsProcessingLogo(true);
+        try {
+            const compressedDataUrl = await compressTicketLogoFile(file);
+            profileForm.setValue("ticketLogoUrl", compressedDataUrl, { shouldDirty: true });
+            profileForm.setValue("showTicketLogo", true, { shouldDirty: true });
+            toast({
+                title: "Logo cargado y optimizado",
+                description: "Pulsa Guardar tickets y políticas para aplicar los cambios.",
+            });
+        } catch {
+            toast({
+                variant: "destructive",
+                title: "No se pudo procesar el logo",
+                description: "Intenta con otra imagen más liviana en PNG o JPG.",
+            });
+        } finally {
+            setIsProcessingLogo(false);
+        }
+    };
+
+    const handleRemoveLogo = () => {
+        profileForm.setValue("ticketLogoUrl", "", { shouldDirty: true });
+        profileForm.setValue("showTicketLogo", false, { shouldDirty: true });
     };
 
     const runExportInventory = async () => {
@@ -277,17 +382,20 @@ function SettingsContent() {
         toast({ title: "Configuración exportada" });
     };
 
-    const tabs: { id: SettingsTab; label: string; shortLabel: string; icon: typeof Store }[] = [
-        { id: 'business', label: 'Negocio y Tickets', shortLabel: 'Negocio', icon: Store },
-        { id: 'finance', label: 'Finanzas y Respaldo', shortLabel: 'Finanzas', icon: PiggyBank },
-        { id: 'team', label: 'Equipo y Cajeros', shortLabel: 'Cajeros', icon: Users },
+    const currentLogoUrl = profileForm.watch("ticketLogoUrl");
+
+    const tabs: { id: SettingsTab; label: string; icon: typeof Store }[] = [
+        { id: 'business', label: 'Negocio', icon: Store },
+        { id: 'printing', label: 'Impresión', icon: Printer },
+        { id: 'team', label: 'Cajeros y Seguridad', icon: ShieldCheck },
+        { id: 'backup', label: 'Respaldo', icon: Database },
     ];
 
     return (
         <div className="min-h-0 flex-1 bg-slate-100/70">
-            <main className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-3.5 py-3.5 pb-20 sm:px-6 sm:py-5">
-                {/* Encabezado ejecutivo compacto */}
-                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <main className="max-w-6xl mx-auto space-y-5 px-3.5 py-4 pb-20 sm:px-6 sm:py-5">
+                {/* 1. CABECERA Y BARRA DE 4 PESTAÑAS UNIFICADA */}
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-2.5">
                         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue-200/80 bg-blue-50 text-blue-600 shadow-sm">
                             <Settings className="h-4 w-4" />
@@ -297,331 +405,178 @@ function SettingsContent() {
                                 Configuración
                             </h1>
                             <p className="text-[11px] text-slate-500">
-                                Negocio, tickets, tasas, cajeros y respaldos
+                                Negocio, impresión térmica, equipo de cajeros y respaldos
                             </p>
                         </div>
                     </div>
 
-                    {/* Navegación segmentada tipo píldora */}
-                    <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200/80 bg-white p-1 shadow-sm sm:inline-flex">
-                        {tabs.map((tab) => {
-                            const Icon = tab.icon;
-                            const active = activeTab === tab.id;
-                            return (
-                                <button
-                                    key={tab.id}
-                                    type="button"
-                                    onClick={() => setActiveTab(tab.id)}
-                                    className={cn(
-                                        "flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-all sm:px-3",
-                                        active
-                                            ? "bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 text-white shadow-sm"
-                                            : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                                    )}
-                                >
-                                    <Icon className="h-3.5 w-3.5 shrink-0" />
-                                    <span className="sm:hidden">{tab.shortLabel}</span>
-                                    <span className="hidden sm:inline">{tab.label}</span>
-                                </button>
-                            );
-                        })}
+                    {/* Barra segmentada con scroll horizontal limpio en móvil */}
+                    <div className="overflow-x-auto no-scrollbar -mx-1 px-1 sm:mx-0 sm:px-0">
+                        <div className="inline-flex min-w-full sm:min-w-0 items-center gap-1 rounded-xl border border-slate-200/80 bg-white p-1 shadow-sm">
+                            {tabs.map((tab) => {
+                                const Icon = tab.icon;
+                                const active = activeTab === tab.id;
+                                return (
+                                    <button
+                                        key={tab.id}
+                                        type="button"
+                                        onClick={() => setActiveTab(tab.id)}
+                                        className={cn(
+                                            "flex flex-1 sm:flex-initial shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all duration-150",
+                                            active
+                                                ? "bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 text-white shadow-sm"
+                                                : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                                        )}
+                                    >
+                                        <Icon className="h-3.5 w-3.5 shrink-0" />
+                                        <span>{tab.label}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
                     </div>
                 </div>
 
-                {/* TAB 1: NEGOCIO Y TICKETS */}
+                {/* PESTAÑA 1: NEGOCIO (Datos del negocio + Parámetros financieros) */}
                 {activeTab === 'business' && (
-                    <Form {...profileForm}>
-                        <form onSubmit={profileForm.handleSubmit(handleSaveProfile)} className="space-y-4">
-                            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
-                                {/* Columna izquierda: Datos del negocio + preferencias de ticket */}
-                                <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-                                    <div className="flex items-center gap-2.5 border-b border-slate-100 px-4 py-3">
-                                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-blue-200/80 bg-blue-50 text-blue-600">
-                                            <Store className="h-3.5 w-3.5" />
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                        {/* Izquierda (lg:col-span-6): Datos del negocio */}
+                        <Form {...profileForm}>
+                            <form
+                                noValidate
+                                onSubmit={profileForm.handleSubmit(handleSaveProfile)}
+                                className="lg:col-span-6 flex flex-col"
+                            >
+                                <section className="flex-1 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm flex flex-col">
+                                    <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3.5">
+                                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-200/80 bg-blue-50 text-blue-600">
+                                            <Store className="h-4 w-4" />
                                         </div>
                                         <div className="min-w-0">
-                                            <h2 className="text-[13px] font-semibold text-slate-900">Datos del negocio</h2>
+                                            <h2 className="text-[13px] font-semibold tracking-tight text-slate-900">
+                                                Datos del negocio
+                                            </h2>
                                             <p className="text-[11px] text-slate-500">
-                                                Información impresa en notas de venta y tickets
+                                                Identificación comercial impresa en tus comprobantes
                                             </p>
                                         </div>
                                     </div>
 
-                                    <div className="space-y-3.5 p-4">
-                                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                            <FormField
-                                                control={profileForm.control}
-                                                name="businessName"
-                                                render={({ field }) => (
-                                                    <FormItem className="space-y-1">
-                                                        <FormLabel className="text-[11px] font-medium text-slate-600">
-                                                            Nombre del negocio
-                                                        </FormLabel>
-                                                        <FormControl>
-                                                            <Input
-                                                                {...field}
-                                                                placeholder="Mi Negocio C.A."
-                                                                className="h-9 rounded-lg border-slate-200 bg-white text-xs font-medium uppercase text-slate-900"
-                                                            />
-                                                        </FormControl>
-                                                    </FormItem>
-                                                )}
-                                            />
-                                            <FormField
-                                                control={profileForm.control}
-                                                name="businessRIF"
-                                                render={({ field }) => (
-                                                    <FormItem className="space-y-1">
-                                                        <FormLabel className="text-[11px] font-medium text-slate-600">
-                                                            RIF / Identificación fiscal
-                                                        </FormLabel>
-                                                        <FormControl>
-                                                            <Input
-                                                                {...field}
-                                                                placeholder="J-12345678-0"
-                                                                className="h-9 rounded-lg border-slate-200 bg-white text-xs font-medium uppercase text-slate-900"
-                                                            />
-                                                        </FormControl>
-                                                    </FormItem>
-                                                )}
-                                            />
-                                            <FormField
-                                                control={profileForm.control}
-                                                name="businessPhone"
-                                                render={({ field }) => (
-                                                    <FormItem className="space-y-1">
-                                                        <FormLabel className="text-[11px] font-medium text-slate-600">
-                                                            Teléfono de contacto
-                                                        </FormLabel>
-                                                        <FormControl>
-                                                            <Input
-                                                                {...field}
-                                                                type="tel"
-                                                                inputMode="tel"
-                                                                placeholder="0412-0000000"
-                                                                className="h-9 rounded-lg border-slate-200 bg-white text-xs font-medium text-slate-900"
-                                                            />
-                                                        </FormControl>
-                                                    </FormItem>
-                                                )}
-                                            />
-                                            <FormField
-                                                control={profileForm.control}
-                                                name="businessAddress"
-                                                render={({ field }) => (
-                                                    <FormItem className="space-y-1">
-                                                        <FormLabel className="text-[11px] font-medium text-slate-600">
-                                                            Dirección / Ubicación
-                                                        </FormLabel>
-                                                        <FormControl>
-                                                            <Input
-                                                                {...field}
-                                                                placeholder="Av. Principal, Local 1"
-                                                                className="h-9 rounded-lg border-slate-200 bg-white text-xs font-medium uppercase text-slate-900"
-                                                            />
-                                                        </FormControl>
-                                                    </FormItem>
-                                                )}
-                                            />
-                                        </div>
+                                    <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                                        <FormField
+                                            control={profileForm.control}
+                                            name="businessName"
+                                            render={({ field }) => (
+                                                <FormItem className="space-y-1">
+                                                    <FormLabel className="text-[11px] font-medium text-slate-600">
+                                                        Nombre del negocio
+                                                    </FormLabel>
+                                                    <FormControl>
+                                                        <Input
+                                                            {...field}
+                                                            placeholder="Mi Negocio C.A."
+                                                            className="h-9 rounded-lg border-slate-200 bg-white text-base sm:text-xs font-medium uppercase text-slate-900"
+                                                        />
+                                                    </FormControl>
+                                                </FormItem>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={profileForm.control}
+                                            name="businessRIF"
+                                            render={({ field }) => (
+                                                <FormItem className="space-y-1">
+                                                    <FormLabel className="text-[11px] font-medium text-slate-600">
+                                                        RIF / Identificación fiscal
+                                                    </FormLabel>
+                                                    <FormControl>
+                                                        <Input
+                                                            {...field}
+                                                            placeholder="J-12345678-0"
+                                                            className="h-9 rounded-lg border-slate-200 bg-white text-base sm:text-xs font-medium uppercase text-slate-900"
+                                                        />
+                                                    </FormControl>
+                                                </FormItem>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={profileForm.control}
+                                            name="businessPhone"
+                                            render={({ field }) => (
+                                                <FormItem className="space-y-1">
+                                                    <FormLabel className="text-[11px] font-medium text-slate-600">
+                                                        Teléfono de contacto
+                                                    </FormLabel>
+                                                    <FormControl>
+                                                        <Input
+                                                            {...field}
+                                                            type="tel"
+                                                            inputMode="tel"
+                                                            placeholder="0412-0000000"
+                                                            className="h-9 rounded-lg border-slate-200 bg-white text-base sm:text-xs font-medium text-slate-900"
+                                                        />
+                                                    </FormControl>
+                                                </FormItem>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={profileForm.control}
+                                            name="businessAddress"
+                                            render={({ field }) => (
+                                                <FormItem className="space-y-1">
+                                                    <FormLabel className="text-[11px] font-medium text-slate-600">
+                                                        Dirección / Ubicación
+                                                    </FormLabel>
+                                                    <FormControl>
+                                                        <Input
+                                                            {...field}
+                                                            placeholder="Av. Principal, Local 1"
+                                                            className="h-9 rounded-lg border-slate-200 bg-white text-base sm:text-xs font-medium uppercase text-slate-900"
+                                                        />
+                                                    </FormControl>
+                                                </FormItem>
+                                            )}
+                                        />
+                                    </div>
 
-                                        {isRepairsEnabled && (
-                                            <div className="space-y-2.5 border-t border-slate-100 pt-3">
-                                                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
-                                                    <Receipt className="h-3.5 w-3.5 text-blue-600" />
-                                                    <span>Preferencias del ticket</span>
-                                                </div>
-                                                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                                                    <FormField
-                                                        control={profileForm.control}
-                                                        name="showRateOnReceipt"
-                                                        render={({ field }) => (
-                                                            <div className="flex items-center justify-between gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3 py-2.5">
-                                                                <div className="space-y-0.5">
-                                                                    <Label className="text-xs font-medium text-slate-800">
-                                                                        Mostrar tasa BCV
-                                                                    </Label>
-                                                                    <p className="text-[10px] text-slate-500">
-                                                                        Imprime la tasa en el recibo.
-                                                                    </p>
-                                                                </div>
-                                                                <Switch checked={field.value} onCheckedChange={field.onChange} />
-                                                            </div>
-                                                        )}
-                                                    />
-
-                                                    <FormField
-                                                        control={profileForm.control}
-                                                        name="showInfoOnReceipt"
-                                                        render={({ field }) => (
-                                                            <div className="flex items-center justify-between gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3 py-2.5">
-                                                                <div className="space-y-0.5">
-                                                                    <Label className="text-xs font-medium text-slate-800">
-                                                                        Mostrar dirección y RIF
-                                                                    </Label>
-                                                                    <p className="text-[10px] text-slate-500">
-                                                                        Incluye tus datos fiscales.
-                                                                    </p>
-                                                                </div>
-                                                                <Switch checked={field.value} onCheckedChange={field.onChange} />
-                                                            </div>
-                                                        )}
-                                                    />
-                                                </div>
-                                            </div>
-                                        )}
+                                    <div className="mt-auto pt-4 border-t border-slate-100 flex justify-end">
+                                        <Button
+                                            type="submit"
+                                            disabled={!profileForm.formState.isDirty || isSavingProfile}
+                                            className="h-9 px-3.5 text-xs sm:text-sm font-medium rounded-lg bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-white shadow-sm hover:opacity-95 transition-all duration-150 active:scale-[0.98] disabled:opacity-50 w-full sm:w-auto"
+                                        >
+                                            {isSavingProfile ? (
+                                                <>
+                                                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                                                    Guardando...
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <Save className="mr-1.5 h-3.5 w-3.5" />
+                                                    Guardar datos
+                                                </>
+                                            )}
+                                        </Button>
                                     </div>
                                 </section>
+                            </form>
+                        </Form>
 
-                                {/* Columna derecha: Políticas de reparaciones o Preferencias de ticket */}
-                                {isRepairsEnabled ? (
-                                    <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-                                        <div className="flex items-center gap-2.5 border-b border-slate-100 px-4 py-3">
-                                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-blue-200/80 bg-blue-50 text-blue-600">
-                                                <Wrench className="h-3.5 w-3.5" />
-                                            </div>
-                                            <div className="min-w-0">
-                                                <h2 className="text-[13px] font-semibold text-slate-900">
-                                                    Políticas para tickets de reparación
-                                                </h2>
-                                                <p className="text-[11px] text-slate-500">
-                                                    Condiciones impresas al pie de la nota del cliente
-                                                </p>
-                                            </div>
-                                        </div>
-
-                                        <div className="space-y-3 p-4">
-                                            <FormField
-                                                control={profileForm.control}
-                                                name="repairWarrantyPolicy"
-                                                render={({ field }) => (
-                                                    <FormItem className="space-y-1">
-                                                        <FormLabel className="text-[11px] font-medium text-slate-600">
-                                                            Garantía del servicio
-                                                        </FormLabel>
-                                                        <FormControl>
-                                                            <Textarea
-                                                                {...field}
-                                                                rows={2}
-                                                                placeholder="Ej: 4 días de garantía sobre el servicio realizado..."
-                                                                className="min-h-[60px] resize-none rounded-lg border-slate-200 bg-white text-xs leading-relaxed text-slate-800"
-                                                            />
-                                                        </FormControl>
-                                                    </FormItem>
-                                                )}
-                                            />
-                                            <FormField
-                                                control={profileForm.control}
-                                                name="repairPickupPolicy"
-                                                render={({ field }) => (
-                                                    <FormItem className="space-y-1">
-                                                        <FormLabel className="text-[11px] font-medium text-slate-600">
-                                                            Política de retiro de equipos
-                                                        </FormLabel>
-                                                        <FormControl>
-                                                            <Textarea
-                                                                {...field}
-                                                                rows={2}
-                                                                placeholder="Ej: 7 días máximo para retirar una vez notificado..."
-                                                                className="min-h-[60px] resize-none rounded-lg border-slate-200 bg-white text-xs leading-relaxed text-slate-800"
-                                                            />
-                                                        </FormControl>
-                                                    </FormItem>
-                                                )}
-                                            />
-                                        </div>
-                                    </section>
-                                ) : (
-                                    <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-                                        <div className="flex items-center gap-2.5 border-b border-slate-100 px-4 py-3">
-                                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-blue-200/80 bg-blue-50 text-blue-600">
-                                                <Receipt className="h-3.5 w-3.5" />
-                                            </div>
-                                            <div className="min-w-0">
-                                                <h2 className="text-[13px] font-semibold text-slate-900">Preferencias del ticket</h2>
-                                                <p className="text-[11px] text-slate-500">
-                                                    Contenido visible en las notas de venta impresas
-                                                </p>
-                                            </div>
-                                        </div>
-
-                                        <div className="space-y-2.5 p-4">
-                                            <FormField
-                                                control={profileForm.control}
-                                                name="showRateOnReceipt"
-                                                render={({ field }) => (
-                                                    <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3 py-2.5">
-                                                        <div className="space-y-0.5">
-                                                            <Label className="text-xs font-medium text-slate-800">
-                                                                Mostrar tasa BCV en ticket
-                                                            </Label>
-                                                            <p className="text-[10px] text-slate-500">
-                                                                Imprime la tasa aplicada en el recibo.
-                                                            </p>
-                                                        </div>
-                                                        <Switch checked={field.value} onCheckedChange={field.onChange} />
-                                                    </div>
-                                                )}
-                                            />
-
-                                            <FormField
-                                                control={profileForm.control}
-                                                name="showInfoOnReceipt"
-                                                render={({ field }) => (
-                                                    <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3 py-2.5">
-                                                        <div className="space-y-0.5">
-                                                            <Label className="text-xs font-medium text-slate-800">
-                                                                Mostrar dirección y RIF
-                                                            </Label>
-                                                            <p className="text-[10px] text-slate-500">
-                                                                Incluye tus datos fiscales en el encabezado.
-                                                            </p>
-                                                        </div>
-                                                        <Switch checked={field.value} onCheckedChange={field.onChange} />
-                                                    </div>
-                                                )}
-                                            />
-                                        </div>
-                                    </section>
-                                )}
-                            </div>
-
-                            <div className="flex items-center justify-end">
-                                <Button
-                                    type="submit"
-                                    disabled={!profileForm.formState.isDirty || isSavingProfile}
-                                    className="h-9 w-full rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 px-4 text-xs font-semibold text-white shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50 sm:w-auto"
-                                >
-                                    {isSavingProfile ? (
-                                        <>
-                                            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                                            Guardando...
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Save className="mr-1.5 h-3.5 w-3.5" />
-                                            Guardar negocio y tickets
-                                        </>
-                                    )}
-                                </Button>
-                            </div>
-                        </form>
-                    </Form>
-                )}
-
-                {/* TAB 2: FINANZAS Y RESPALDO */}
-                {activeTab === 'finance' && (
-                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
+                        {/* Derecha (lg:col-span-6): Parámetros financieros */}
                         <Form {...settingsForm}>
-                            <form onSubmit={settingsForm.handleSubmit(handleSaveSettings)} className="lg:col-span-7">
-                                <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-                                    <div className="flex flex-col gap-2.5 border-b border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                                        <div className="flex items-center gap-2.5">
-                                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-emerald-200/80 bg-emerald-50 text-emerald-600">
-                                                <PiggyBank className="h-3.5 w-3.5" />
+                            <form
+                                noValidate
+                                onSubmit={settingsForm.handleSubmit(handleSaveSettings)}
+                                className="lg:col-span-6 flex flex-col"
+                            >
+                                <section className="flex-1 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm flex flex-col">
+                                    <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 pb-3.5">
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-200/80 bg-emerald-50 text-emerald-600">
+                                                <PiggyBank className="h-4 w-4" />
                                             </div>
                                             <div className="min-w-0">
-                                                <h2 className="text-[13px] font-semibold text-slate-900">
+                                                <h2 className="text-[13px] font-semibold tracking-tight text-slate-900">
                                                     Parámetros financieros
                                                 </h2>
                                                 <p className="text-[11px] text-slate-500">
@@ -636,14 +591,14 @@ function SettingsContent() {
                                             size="sm"
                                             onClick={handleFetchOfficialRateInSettings}
                                             disabled={isFetchingOfficialRate}
-                                            className="h-8 w-full rounded-lg border-blue-200/80 bg-blue-50/50 px-2.5 text-[11px] font-medium text-blue-700 hover:bg-blue-50 sm:w-auto"
+                                            className="h-8 rounded-lg border-blue-200/80 bg-blue-50/50 px-2.5 text-[11px] font-medium text-blue-700 hover:bg-blue-50 transition-all duration-150 active:scale-[0.98]"
                                         >
                                             <RefreshCw className={cn("mr-1.5 h-3 w-3", isFetchingOfficialRate && "animate-spin")} />
                                             {isFetchingOfficialRate ? "Consultando..." : "Consultar BCV"}
                                         </Button>
                                     </div>
 
-                                    <div className="space-y-3 p-4">
+                                    <div className="mt-4 space-y-3.5">
                                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                                             <FormField
                                                 control={settingsForm.control}
@@ -656,6 +611,7 @@ function SettingsContent() {
                                                         <FormControl>
                                                             <Input
                                                                 type="number"
+                                                                inputMode="decimal"
                                                                 step="0.0001"
                                                                 placeholder="0.00"
                                                                 {...field}
@@ -664,7 +620,7 @@ function SettingsContent() {
                                                                     const val = e.target.value;
                                                                     field.onChange(val === '' ? 0 : parseFloat(val) || 0);
                                                                 }}
-                                                                className="h-9 rounded-lg border-slate-200 bg-white text-xs font-semibold tabular-nums text-emerald-700"
+                                                                className="h-9 rounded-lg border-slate-200 bg-white text-base sm:text-xs font-semibold tabular-nums text-emerald-700"
                                                             />
                                                         </FormControl>
                                                     </FormItem>
@@ -681,6 +637,7 @@ function SettingsContent() {
                                                         <FormControl>
                                                             <Input
                                                                 type="number"
+                                                                inputMode="decimal"
                                                                 step="0.0001"
                                                                 placeholder="0.00"
                                                                 {...field}
@@ -689,7 +646,7 @@ function SettingsContent() {
                                                                     const val = e.target.value;
                                                                     field.onChange(val === '' ? 0 : parseFloat(val) || 0);
                                                                 }}
-                                                                className="h-9 rounded-lg border-slate-200 bg-white text-xs font-semibold tabular-nums text-slate-900"
+                                                                className="h-9 rounded-lg border-slate-200 bg-white text-base sm:text-xs font-semibold tabular-nums text-slate-900"
                                                             />
                                                         </FormControl>
                                                     </FormItem>
@@ -706,6 +663,7 @@ function SettingsContent() {
                                                         <FormControl>
                                                             <Input
                                                                 type="number"
+                                                                inputMode="decimal"
                                                                 placeholder="0"
                                                                 {...field}
                                                                 value={field.value === 0 ? '' : (field.value ?? '')}
@@ -713,7 +671,7 @@ function SettingsContent() {
                                                                     const val = e.target.value;
                                                                     field.onChange(val === '' ? 0 : parseFloat(val) || 0);
                                                                 }}
-                                                                className="h-9 rounded-lg border-slate-200 bg-white text-xs font-semibold tabular-nums text-blue-700"
+                                                                className="h-9 rounded-lg border-slate-200 bg-white text-base sm:text-xs font-semibold tabular-nums text-blue-700"
                                                             />
                                                         </FormControl>
                                                     </FormItem>
@@ -725,13 +683,13 @@ function SettingsContent() {
                                             control={settingsForm.control}
                                             name="autoUpdateBcv"
                                             render={({ field }) => (
-                                                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3 py-2.5">
+                                                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-2.5">
                                                     <div className="space-y-0.5">
                                                         <Label className="text-xs font-medium text-slate-800">
                                                             Sincronización automática BCV
                                                         </Label>
                                                         <p className="text-[10px] text-slate-500">
-                                                            Se actualiza sola a las 7:00, 15:00 y 20:00.
+                                                            Actualiza la tasa automáticamente a las 7:00, 15:00 y 20:00.
                                                         </p>
                                                     </div>
                                                     <Switch checked={field.value} onCheckedChange={field.onChange} />
@@ -740,11 +698,11 @@ function SettingsContent() {
                                         />
                                     </div>
 
-                                    <div className="flex items-center justify-end border-t border-slate-100 bg-white px-4 py-2.5">
+                                    <div className="mt-auto pt-4 border-t border-slate-100 flex justify-end">
                                         <Button
                                             type="submit"
                                             disabled={isSavingSettings || !settingsForm.formState.isDirty}
-                                            className="h-8 w-full rounded-lg bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 px-4 text-xs font-semibold text-white shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50 sm:w-auto"
+                                            className="h-9 px-3.5 text-xs sm:text-sm font-medium rounded-lg bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-white shadow-sm hover:opacity-95 transition-all duration-150 active:scale-[0.98] disabled:opacity-50 w-full sm:w-auto"
                                         >
                                             {isSavingSettings ? (
                                                 <>
@@ -762,54 +720,329 @@ function SettingsContent() {
                                 </section>
                             </form>
                         </Form>
+                    </div>
+                )}
 
-                        {/* Exportación y respaldo */}
-                        <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm lg:col-span-5">
-                            <div className="flex items-center gap-2.5 border-b border-slate-100 px-4 py-3">
-                                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-blue-200/80 bg-blue-50 text-blue-600">
-                                    <FileSpreadsheet className="h-3.5 w-3.5" />
+                {/* PESTAÑA 2: IMPRESIÓN (Fila 1: Logo y Preferencias + Políticas | Fila 2: ESC/POS) */}
+                {activeTab === 'printing' && (
+                    <Form {...profileForm}>
+                        <form
+                            noValidate
+                            onSubmit={profileForm.handleSubmit(handleSaveProfile)}
+                            className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch"
+                        >
+                            {/* Fila 1 - Izquierda (lg:col-span-5): Logo y Preferencias del ticket */}
+                            <section className="lg:col-span-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm flex flex-col">
+                                <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3.5">
+                                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-200/80 bg-blue-50 text-blue-600">
+                                        <Receipt className="h-4 w-4" />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <h2 className="text-[13px] font-semibold tracking-tight text-slate-900">
+                                            Logo y preferencias del ticket
+                                        </h2>
+                                        <p className="text-[11px] text-slate-500">
+                                            Encabezado gráfico y datos visibles en recibos
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="mt-4 space-y-3.5">
+                                    {/* Bloque de Logo para ticket con simulación térmica */}
+                                    <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 space-y-3">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <div>
+                                                <p className="text-xs font-semibold text-slate-800">
+                                                    Logo para ticket (PNG, JPG, WebP)
+                                                </p>
+                                                <p className="text-[10px] text-slate-500">
+                                                    Optimizado automáticamente a 240px monocromo
+                                                </p>
+                                            </div>
+                                            <input
+                                                ref={logoInputRef}
+                                                type="file"
+                                                accept="image/png,image/jpeg,image/webp"
+                                                onChange={handleLogoFileChange}
+                                                className="hidden"
+                                            />
+                                            <div className="flex items-center gap-1.5">
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    onClick={() => logoInputRef.current?.click()}
+                                                    disabled={isProcessingLogo}
+                                                    className="h-8 px-2.5 text-xs font-medium rounded-lg border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-all duration-150 active:scale-[0.98]"
+                                                >
+                                                    {isProcessingLogo ? (
+                                                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin text-blue-600" />
+                                                    ) : (
+                                                        <ImagePlus className="mr-1.5 h-3.5 w-3.5 text-blue-600" />
+                                                    )}
+                                                    {currentLogoUrl ? "Cambiar" : "Subir logo"}
+                                                </Button>
+                                                {currentLogoUrl && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        onClick={handleRemoveLogo}
+                                                        aria-label="Quitar logo"
+                                                        className="h-8 w-8 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                                    >
+                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        {/* Vista previa en blanco y negro simulando papel térmico */}
+                                        {currentLogoUrl ? (
+                                            <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white px-4 py-3">
+                                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                <img
+                                                    src={currentLogoUrl}
+                                                    alt="Vista previa térmica del logo"
+                                                    className="max-w-[140px] max-h-[64px] object-contain mx-auto grayscale contrast-125"
+                                                />
+                                                <span className="mt-1.5 text-[10px] font-mono text-slate-400">
+                                                    Vista previa en papel térmico
+                                                </span>
+                                            </div>
+                                        ) : (
+                                            <div className="flex items-center justify-center rounded-lg border border-dashed border-slate-200 bg-white px-3 py-4 text-center">
+                                                <p className="text-[11px] text-slate-400">
+                                                    Sin logo cargado · Se imprimirá el nombre del negocio en texto.
+                                                </p>
+                                            </div>
+                                        )}
+
+                                        <FormField
+                                            control={profileForm.control}
+                                            name="showTicketLogo"
+                                            render={({ field }) => (
+                                                <div className="flex items-center justify-between gap-3 border-t border-slate-200/70 pt-2.5">
+                                                    <div className="space-y-0.5">
+                                                        <Label className="text-xs font-medium text-slate-800">
+                                                            Mostrar logo en tickets
+                                                        </Label>
+                                                        <p className="text-[10px] text-slate-500">
+                                                            Imprime el logo en navegador y térmica ESC/POS.
+                                                        </p>
+                                                    </div>
+                                                    <Switch
+                                                        checked={Boolean(field.value && currentLogoUrl)}
+                                                        disabled={!currentLogoUrl}
+                                                        onCheckedChange={field.onChange}
+                                                    />
+                                                </div>
+                                            )}
+                                        />
+                                    </div>
+
+                                    {/* Switches de preferencias del ticket */}
+                                    <div className="space-y-2.5">
+                                        <FormField
+                                            control={profileForm.control}
+                                            name="showRateOnReceipt"
+                                            render={({ field }) => (
+                                                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-2.5">
+                                                    <div className="space-y-0.5">
+                                                        <Label className="text-xs font-medium text-slate-800">
+                                                            Mostrar tasa BCV
+                                                        </Label>
+                                                        <p className="text-[10px] text-slate-500">
+                                                            Imprime la tasa de referencia al pie del recibo.
+                                                        </p>
+                                                    </div>
+                                                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                                                </div>
+                                            )}
+                                        />
+
+                                        <FormField
+                                            control={profileForm.control}
+                                            name="showInfoOnReceipt"
+                                            render={({ field }) => (
+                                                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-2.5">
+                                                    <div className="space-y-0.5">
+                                                        <Label className="text-xs font-medium text-slate-800">
+                                                            Mostrar dirección y RIF
+                                                        </Label>
+                                                        <p className="text-[10px] text-slate-500">
+                                                            Incluye tus datos fiscales en el encabezado.
+                                                        </p>
+                                                    </div>
+                                                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                                                </div>
+                                            )}
+                                        />
+                                    </div>
+                                </div>
+                            </section>
+
+                            {/* Fila 1 - Derecha (lg:col-span-7): Políticas para tickets de reparación */}
+                            <section className="lg:col-span-7 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm flex flex-col">
+                                <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3.5">
+                                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-200/80 bg-blue-50 text-blue-600">
+                                        <Wrench className="h-4 w-4" />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <h2 className="text-[13px] font-semibold tracking-tight text-slate-900">
+                                            Políticas para tickets de reparación
+                                        </h2>
+                                        <p className="text-[11px] text-slate-500">
+                                            Condiciones de garantía y retiro impresas al pie de la orden del cliente
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="mt-4 space-y-3.5">
+                                    <FormField
+                                        control={profileForm.control}
+                                        name="repairWarrantyPolicy"
+                                        render={({ field }) => (
+                                            <FormItem className="space-y-1">
+                                                <FormLabel className="text-[11px] font-medium text-slate-600">
+                                                    Garantía del servicio
+                                                </FormLabel>
+                                                <FormControl>
+                                                    <Textarea
+                                                        {...field}
+                                                        rows={3}
+                                                        placeholder="Ej: 4 días de garantía sobre el servicio realizado..."
+                                                        className="min-h-[76px] resize-none rounded-lg border-slate-200 bg-white text-base sm:text-xs leading-relaxed text-slate-800"
+                                                    />
+                                                </FormControl>
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={profileForm.control}
+                                        name="repairPickupPolicy"
+                                        render={({ field }) => (
+                                            <FormItem className="space-y-1">
+                                                <FormLabel className="text-[11px] font-medium text-slate-600">
+                                                    Política de retiro de equipos
+                                                </FormLabel>
+                                                <FormControl>
+                                                    <Textarea
+                                                        {...field}
+                                                        rows={3}
+                                                        placeholder="Ej: 7 días máximo para retirar una vez notificado..."
+                                                        className="min-h-[76px] resize-none rounded-lg border-slate-200 bg-white text-base sm:text-xs leading-relaxed text-slate-800"
+                                                    />
+                                                </FormControl>
+                                            </FormItem>
+                                        )}
+                                    />
+                                </div>
+
+                                <div className="mt-auto pt-4 border-t border-slate-100 flex justify-end">
+                                    <Button
+                                        type="submit"
+                                        disabled={!profileForm.formState.isDirty || isSavingProfile}
+                                        className="h-9 px-3.5 text-xs sm:text-sm font-medium rounded-lg bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-white shadow-sm hover:opacity-95 transition-all duration-150 active:scale-[0.98] disabled:opacity-50 w-full sm:w-auto"
+                                    >
+                                        {isSavingProfile ? (
+                                            <>
+                                                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                                                Guardando...
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Save className="mr-1.5 h-3.5 w-3.5" />
+                                                Guardar tickets y políticas
+                                            </>
+                                        )}
+                                    </Button>
+                                </div>
+                            </section>
+
+                            {/* Fila 2 (lg:col-span-12): Impresión térmica directa ESC/POS */}
+                            <div className="lg:col-span-12">
+                                <PrinterSettingsCard />
+                            </div>
+                        </form>
+                    </Form>
+                )}
+
+                {/* PESTAÑA 3: CAJEROS Y SEGURIDAD */}
+                {activeTab === 'team' && <CashiersManager />}
+
+                {/* PESTAÑA 4: RESPALDO */}
+                {activeTab === 'backup' && (
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                        <section className="lg:col-span-12 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm flex flex-col">
+                            <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3.5">
+                                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-200/80 bg-blue-50 text-blue-600">
+                                    <FileSpreadsheet className="h-4 w-4" />
                                 </div>
                                 <div className="min-w-0">
-                                    <h2 className="text-[13px] font-semibold text-slate-900">Respaldo y exportación</h2>
+                                    <h2 className="text-[13px] font-semibold tracking-tight text-slate-900">
+                                        Respaldo y exportación
+                                    </h2>
                                     <p className="text-[11px] text-slate-500">
-                                        Copia en Excel de tu catálogo o ajustes
+                                        Descarga copias locales en formato Excel (.xlsx) de tu inventario y parámetros del sistema
                                     </p>
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-1 gap-2.5 p-4 sm:grid-cols-2 lg:grid-cols-1">
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    onClick={() => setExportInventoryConfirmOpen(true)}
-                                    disabled={isExportingInventory}
-                                    className="h-9 justify-start rounded-lg border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                                >
-                                    {isExportingInventory ? (
-                                        <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin text-blue-600" />
-                                    ) : (
-                                        <DownloadCloud className="mr-2 h-3.5 w-3.5 text-blue-600" />
-                                    )}
-                                    <span className="truncate">
-                                        {isExportingInventory ? "Exportando inventario..." : "Exportar inventario (.xlsx)"}
-                                    </span>
-                                </Button>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    onClick={handleExportSettings}
-                                    className="h-9 justify-start rounded-lg border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                                >
-                                    <DownloadCloud className="mr-2 h-3.5 w-3.5 text-emerald-600" />
-                                    <span className="truncate">Exportar configuraciones (.xlsx)</span>
-                                </Button>
+                            <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-4 flex flex-col justify-between gap-3">
+                                    <div className="space-y-1">
+                                        <h3 className="text-xs font-semibold text-slate-900">
+                                            Catálogo de inventario completo
+                                        </h3>
+                                        <p className="text-[11px] leading-relaxed text-slate-500">
+                                            Genera una hoja de cálculo con todos los productos, códigos SKU, precios de costo, venta y existencias actuales.
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            onClick={() => setExportInventoryConfirmOpen(true)}
+                                            disabled={isExportingInventory}
+                                            className="h-9 px-3.5 text-xs sm:text-sm font-medium rounded-lg border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-all duration-150 active:scale-[0.98] w-full sm:w-auto"
+                                        >
+                                            {isExportingInventory ? (
+                                                <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin text-blue-600" />
+                                            ) : (
+                                                <DownloadCloud className="mr-2 h-3.5 w-3.5 text-blue-600" />
+                                            )}
+                                            <span>
+                                                {isExportingInventory ? "Exportando inventario..." : "Exportar inventario (.xlsx)"}
+                                            </span>
+                                        </Button>
+                                    </div>
+                                </div>
+
+                                <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-4 flex flex-col justify-between gap-3">
+                                    <div className="space-y-1">
+                                        <h3 className="text-xs font-semibold text-slate-900">
+                                            Parámetros y configuraciones
+                                        </h3>
+                                        <p className="text-[11px] leading-relaxed text-slate-500">
+                                            Descarga un respaldo rápido con las tasas de cambio configuradas, márgenes de ganancia y ajustes operativos.
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            onClick={handleExportSettings}
+                                            className="h-9 px-3.5 text-xs sm:text-sm font-medium rounded-lg border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-all duration-150 active:scale-[0.98] w-full sm:w-auto"
+                                        >
+                                            <DownloadCloud className="mr-2 h-3.5 w-3.5 text-emerald-600" />
+                                            <span>Exportar configuraciones (.xlsx)</span>
+                                        </Button>
+                                    </div>
+                                </div>
                             </div>
                         </section>
                     </div>
                 )}
-
-                {/* TAB 3: EQUIPO Y CAJEROS */}
-                {activeTab === 'team' && <CashiersManager />}
             </main>
 
             {/* Confirmación limpia para exportar inventario completo */}
@@ -831,7 +1064,7 @@ function SettingsContent() {
                         </AlertDialogHeader>
                     </div>
                     <AlertDialogFooter className="flex-row justify-end gap-2 border-t border-slate-100 bg-white px-5 py-3.5">
-                        <AlertDialogCancel className="mt-0 h-9 rounded-xl border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50">
+                        <AlertDialogCancel className="mt-0 h-9 rounded-lg border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50">
                             Cancelar
                         </AlertDialogCancel>
                         <AlertDialogAction
@@ -839,7 +1072,7 @@ function SettingsContent() {
                                 setExportInventoryConfirmOpen(false);
                                 void runExportInventory();
                             }}
-                            className="h-9 rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 text-xs font-semibold text-white hover:opacity-95"
+                            className="h-9 rounded-lg bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 text-xs font-semibold text-white hover:opacity-95"
                         >
                             Exportar Excel
                         </AlertDialogAction>

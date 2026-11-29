@@ -411,6 +411,8 @@ export type UserProfile = {
   showInfoOnReceipt?: boolean;
   showRateOnReceipt?: boolean;
   showTermsOnReceipt?: boolean;
+  showTicketLogo?: boolean;
+  ticketLogoUrl?: string;
   printLeftMargin?: number;
   licenseStatus: 'active' | 'expired' | 'trial' | 'pending';
   licenseExpiry: string;

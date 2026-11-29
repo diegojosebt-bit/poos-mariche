@@ -8,14 +8,16 @@ import { usePagedQuery } from '@/lib/firestore/use-paged-query';
 import { useFeatureFlag } from '@/lib/features';
 import { SecurityGate } from "@/components/security-gate";
 import { useDashboardStore } from "@/contexts/dashboard-context";
-import { useState, useMemo } from "react";
+import { Suspense, useState, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { BarChart3 } from "lucide-react";
 
 export default function ReportsPage() {
     return (
         <SecurityGate module="reports">
-            <ReportsContent />
+            <Suspense fallback={null}>
+                <ReportsContent />
+            </Suspense>
         </SecurityGate>
     );
 }

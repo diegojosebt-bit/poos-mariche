@@ -5,6 +5,11 @@ import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import { renderToString } from 'react-dom/server';
 import React from "react";
+import {
+    buildSaleEscPosPayload,
+    loadPrinterConfig,
+    printTicketDirect,
+} from "@/lib/escpos-printer";
 
 type ReceiptViewProps = {
     sale: Sale;
@@ -29,6 +34,7 @@ export function ReceiptView({ sale, currency, businessName, profile, repairData 
 
     const showInfo = profile?.showInfoOnReceipt;
     const showRate = profile?.showRateOnReceipt !== false;
+    const showLogo = Boolean(profile?.showTicketLogo && profile?.ticketLogoUrl);
     const isRepairReceipt = !!sale.repairJobId && repairData;
     
     const bcvRate = sale.bcvRateAtTime || 1;
@@ -41,6 +47,14 @@ export function ReceiptView({ sale, currency, businessName, profile, repairData 
     return (
          <div className="receipt-content">
             <div className="text-center mb-2">
+                {showLogo && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                        src={profile!.ticketLogoUrl}
+                        alt="Logo del negocio"
+                        className="ticket-logo max-w-[140px] max-h-[64px] object-contain mx-auto mb-1.5 grayscale contrast-125"
+                    />
+                )}
                 <h3 className="business-name bold-header" style={{ fontSize: '12pt' }}>{businessName || 'COBRANZA ONLINE'}</h3>
                 {showInfo && profile?.businessRIF && (
                     <p className="meta-info font-bold">RIF: {profile.businessRIF.toUpperCase()}</p>
@@ -177,7 +191,7 @@ export function ReceiptView({ sale, currency, businessName, profile, repairData 
     )
 };
 
-export const handlePrintReceipt = (props: ReceiptViewProps, onError: (message: string) => void) => {
+const printReceiptViaBrowser = (props: ReceiptViewProps, onError: (message: string) => void) => {
     try {
         const leftMargin = props.profile?.printLeftMargin || 0;
         const receiptHtml = renderToString(<ReceiptView {...props} />);
@@ -232,6 +246,14 @@ export const handlePrintReceipt = (props: ReceiptViewProps, onError: (message: s
                         .mb-2 { margin-bottom: 4px; }
                         .font-black { font-weight: 900; }
                         .item-block { width: 100%; }
+                        .ticket-logo {
+                            display: block;
+                            max-width: 140px;
+                            max-height: 64px;
+                            object-fit: contain;
+                            margin: 0 auto 6px auto;
+                            filter: grayscale(100%) contrast(1.25);
+                        }
                     </style>
                 </head>
                 <body>
@@ -269,4 +291,23 @@ export const handlePrintReceipt = (props: ReceiptViewProps, onError: (message: s
     } catch (e: any) {
         onError("Error al generar el recibo: " + e.message);
     }
+};
+
+export const handlePrintReceipt = (props: ReceiptViewProps, onError: (message: string) => void) => {
+    const config = loadPrinterConfig();
+    if (config.mode !== 'escpos') {
+        printReceiptViaBrowser(props, onError);
+        return;
+    }
+
+    const payload = buildSaleEscPosPayload(props);
+    void printTicketDirect(payload, config)
+        .then((res) => {
+            if (!res.ok && res.fallback) {
+                printReceiptViaBrowser(props, onError);
+            }
+        })
+        .catch(() => {
+            printReceiptViaBrowser(props, onError);
+        });
 };

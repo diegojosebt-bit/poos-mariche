@@ -4,7 +4,8 @@ import type { Product, Sale, DailyReconciliation, RepairJob, CurrencyExchange, F
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { TransactionList } from "./transaction-list";
 import { useCollection, useFirebase, useMemoFirebase } from "@/firebase";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { collection, query, orderBy, limit } from "firebase/firestore";
 import { CashReconciliationDialog } from "./cash-reconciliation-dialog";
 import { ReconciliationHistory } from "./reconciliation-history";
@@ -12,6 +13,7 @@ import { DateRangeReport } from "./date-range-report";
 import { ExportSalesButton } from "./export-sales-button";
 import { ArrowLeftRight, FileSpreadsheet, History, PieChart, Users } from "lucide-react";
 import { useDashboardStore } from "@/contexts/dashboard-context";
+import { useDraftModals } from "@/contexts/draft-modals-context";
 import {
     OWNER_OPERATOR_ID,
     canOperatorPerform,
@@ -57,6 +59,9 @@ export function ReportsView({
     const canViewAll = !cashierMode || !activeOperator || activeOperator.isOwner || canOperatorPerform(activeOperator, 'canViewAllCashiersReports');
     const canViewCostsAndProfits = !cashierMode || canOperatorPerform(activeOperator, 'canViewCostsAndProfits');
     const [selectedCashierFilter, setSelectedCashierFilter] = useState<string>('all');
+    const [activeTab, setActiveTab] = useState<string>('summary');
+    const searchParams = useSearchParams();
+    const { drafts } = useDraftModals();
 
     // Lista de operadores para el filtro rápido del Dueño / Encargado (0 lecturas extra)
     const cashierOptions = useMemo(() => {
@@ -120,8 +125,24 @@ export function ReportsView({
         return open.filter((s) => matchesCashier(s.cashierId, closingTarget.id));
     }, [sales, cashierMode, closingTarget.id]);
 
+    useEffect(() => {
+        if (searchParams.get('restoreDraft') === 'reconciliation') {
+            setActiveTab('summary');
+            const draftCashierId = (drafts.reconciliation?.values as { closingCashierId?: string } | undefined)?.closingCashierId;
+            if (
+                cashierMode &&
+                canViewAll &&
+                typeof draftCashierId === 'string' &&
+                draftCashierId &&
+                cashierOptions.some((o) => o.id === draftCashierId)
+            ) {
+                setSelectedCashierFilter(draftCashierId);
+            }
+        }
+    }, [searchParams, drafts.reconciliation, cashierMode, canViewAll, cashierOptions]);
+
     return (
-        <Tabs defaultValue="summary" className="space-y-4">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <TabsList className="grid w-full sm:w-auto sm:inline-grid grid-cols-3 rounded-xl border border-slate-200/90 bg-white p-1 h-auto shadow-sm">
                     <TabsTrigger

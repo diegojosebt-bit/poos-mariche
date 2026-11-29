@@ -2,6 +2,15 @@ import type { RepairJob, UserProfile } from "@/lib/types";
 import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import { renderToString } from "react-dom/server";
+import {
+    buildAllRepairTicketsEscPosPayload,
+    buildBatchCustomerRepairEscPosPayload,
+    buildCustomerRepairEscPosPayload,
+    buildInternalRepairEscPosPayload,
+    buildStickerRepairEscPosPayload,
+    loadPrinterConfig,
+    printTicketDirect,
+} from "@/lib/escpos-printer";
 
 type RepairTicketProps = {
     repairJob: RepairJob;
@@ -30,10 +39,19 @@ export function CustomerTicket({ repairJob, businessName, profile, bcvRate = 1, 
     const disclaimer = profile?.repairDisclaimer || "NO NOS HACEMOS RESPONSABLES POR TELÉFONOS MOJADOS O QUE SUFRIERON CAÍDAS.";
     const showRate = profile?.showRateOnReceipt !== false;
     const showTerms = profile?.showTermsOnReceipt !== false;
+    const showLogo = Boolean(profile?.showTicketLogo && profile?.ticketLogoUrl);
 
     return (
         <div className="ticket-body">
             <div className="text-center mb-2">
+                {showLogo && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                        src={profile!.ticketLogoUrl}
+                        alt="Logo del negocio"
+                        className="ticket-logo max-w-[140px] max-h-[64px] object-contain mx-auto mb-1.5 grayscale contrast-125"
+                    />
+                )}
                 <h3 className="business-title bold-header" style={{ fontSize: '12pt' }}>{businessName || 'COBRANZA ONLINE'}</h3>
                 <p className="ticket-type mt-1 bold-header" style={{ fontSize: '10pt' }}>ORDEN DE REPARACIÓN</p>
                 <p className="meta-info">{repairJob.id}</p>
@@ -230,6 +248,14 @@ const getPrintStyles = (leftMargin: number = 0) => `
     .mb-1 { margin-bottom: 2px; }
     .mb-2 { margin-bottom: 4px; }
     .font-black { font-weight: 900; }
+    .ticket-logo {
+        display: block;
+        max-width: 140px;
+        max-height: 64px;
+        object-fit: contain;
+        margin: 0 auto 6px auto;
+        filter: grayscale(100%) contrast(1.25);
+    }
 `;
 
 function iframePrint(html: string, leftMargin: number = 0) {
@@ -264,33 +290,90 @@ function iframePrint(html: string, leftMargin: number = 0) {
 }
 
 export const handlePrintCustomerTicket = (props: RepairTicketProps, onError: (message: string) => void) => {
-    try {
-        const leftMargin = props.profile?.printLeftMargin || 0;
-        const html = renderToString(<CustomerTicket {...props} />);
-        iframePrint(html, leftMargin);
-    } catch (e: any) {
-        onError(e.message);
+    const printViaBrowser = () => {
+        try {
+            const leftMargin = props.profile?.printLeftMargin || 0;
+            const html = renderToString(<CustomerTicket {...props} />);
+            iframePrint(html, leftMargin);
+        } catch (e: any) {
+            onError(e.message);
+        }
+    };
+
+    const config = loadPrinterConfig();
+    if (config.mode !== 'escpos') {
+        printViaBrowser();
+        return;
     }
+
+    const payload = buildCustomerRepairEscPosPayload(props);
+    void printTicketDirect(payload, config)
+        .then((res) => {
+            if (!res.ok && res.fallback) {
+                printViaBrowser();
+            }
+        })
+        .catch(() => {
+            printViaBrowser();
+        });
 };
 
 export const handlePrintInternalTicket = (props: RepairTicketProps, onError: (message: string) => void) => {
-    try {
-        const leftMargin = props.profile?.printLeftMargin || 0;
-        const html = renderToString(<InternalTicket {...props} />);
-        iframePrint(html, leftMargin);
-    } catch (e: any) {
-        onError(e.message);
+    const printViaBrowser = () => {
+        try {
+            const leftMargin = props.profile?.printLeftMargin || 0;
+            const html = renderToString(<InternalTicket {...props} />);
+            iframePrint(html, leftMargin);
+        } catch (e: any) {
+            onError(e.message);
+        }
+    };
+
+    const config = loadPrinterConfig();
+    if (config.mode !== 'escpos') {
+        printViaBrowser();
+        return;
     }
+
+    const payload = buildInternalRepairEscPosPayload(props);
+    void printTicketDirect(payload, config)
+        .then((res) => {
+            if (!res.ok && res.fallback) {
+                printViaBrowser();
+            }
+        })
+        .catch(() => {
+            printViaBrowser();
+        });
 };
 
 export const handlePrintStickerTicket = (props: RepairTicketProps, onError: (message: string) => void) => {
-    try {
-        const leftMargin = props.profile?.printLeftMargin || 0;
-        const html = renderToString(<StickerTicket {...props} />);
-        iframePrint(html, leftMargin);
-    } catch (e: any) {
-        onError(e.message);
+    const printViaBrowser = () => {
+        try {
+            const leftMargin = props.profile?.printLeftMargin || 0;
+            const html = renderToString(<StickerTicket {...props} />);
+            iframePrint(html, leftMargin);
+        } catch (e: any) {
+            onError(e.message);
+        }
+    };
+
+    const config = loadPrinterConfig();
+    if (config.mode !== 'escpos') {
+        printViaBrowser();
+        return;
     }
+
+    const payload = buildStickerRepairEscPosPayload({ repairJob: props.repairJob });
+    void printTicketDirect(payload, config)
+        .then((res) => {
+            if (!res.ok && res.fallback) {
+                printViaBrowser();
+            }
+        })
+        .catch(() => {
+            printViaBrowser();
+        });
 };
 
 type BatchRepairTicketProps = {
@@ -331,10 +414,19 @@ export function BatchCustomerTicket({ repairJobs, businessName, profile, bcvRate
     const disclaimer = profile?.repairDisclaimer || "NO NOS HACEMOS RESPONSABLES POR TELÉFONOS MOJADOS O QUE SUFRIERON CAÍDAS.";
     const showRate = profile?.showRateOnReceipt !== false;
     const showTerms = profile?.showTermsOnReceipt !== false;
+    const showLogo = Boolean(profile?.showTicketLogo && profile?.ticketLogoUrl);
 
     return (
         <div className="ticket-body">
             <div className="text-center mb-2">
+                {showLogo && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                        src={profile!.ticketLogoUrl}
+                        alt="Logo del negocio"
+                        className="ticket-logo max-w-[140px] max-h-[64px] object-contain mx-auto mb-1.5 grayscale contrast-125"
+                    />
+                )}
                 <h3 className="business-title bold-header" style={{ fontSize: '12pt' }}>{businessName || 'COBRANZA ONLINE'}</h3>
                 <p className="ticket-type mt-1 bold-header" style={{ fontSize: '10pt' }}>ORDEN DE REPARACIÓN</p>
                 <p className="meta-info bold-header">{repairJobs.length} EQUIPOS REGISTRADOS</p>
@@ -421,30 +513,69 @@ export function BatchCustomerTicket({ repairJobs, businessName, profile, bcvRate
 }
 
 export const handlePrintBatchCustomerTicket = (props: BatchRepairTicketProps, onError: (message: string) => void) => {
-    try {
-        if (!props.repairJobs.length) return;
-        const leftMargin = props.profile?.printLeftMargin || 0;
-        const html = renderToString(<BatchCustomerTicket {...props} />);
-        iframePrint(html, leftMargin);
-    } catch (e: any) {
-        onError(e.message);
+    if (!props.repairJobs.length) return;
+
+    const printViaBrowser = () => {
+        try {
+            const leftMargin = props.profile?.printLeftMargin || 0;
+            const html = renderToString(<BatchCustomerTicket {...props} />);
+            iframePrint(html, leftMargin);
+        } catch (e: any) {
+            onError(e.message);
+        }
+    };
+
+    const config = loadPrinterConfig();
+    if (config.mode !== 'escpos') {
+        printViaBrowser();
+        return;
     }
+
+    const payload = buildBatchCustomerRepairEscPosPayload(props);
+    void printTicketDirect(payload, config)
+        .then((res) => {
+            if (!res.ok && res.fallback) {
+                printViaBrowser();
+            }
+        })
+        .catch(() => {
+            printViaBrowser();
+        });
 };
 
 export const handlePrintAllTickets = (props: RepairTicketProps, onError: (message: string) => void) => {
-    try {
-        const leftMargin = props.profile?.printLeftMargin || 0;
-        const html = renderToString(
-            <>
-                <CustomerTicket {...props} />
-                <div className="cut-line"></div>
-                <InternalTicket {...props} />
-                <div className="cut-line"></div>
-                <StickerTicket {...props} />
-            </>
-        );
-        iframePrint(html, leftMargin);
-    } catch (e: any) {
-        onError(e.message);
+    const printViaBrowser = () => {
+        try {
+            const leftMargin = props.profile?.printLeftMargin || 0;
+            const html = renderToString(
+                <>
+                    <CustomerTicket {...props} />
+                    <div className="cut-line"></div>
+                    <InternalTicket {...props} />
+                    <div className="cut-line"></div>
+                    <StickerTicket {...props} />
+                </>
+            );
+            iframePrint(html, leftMargin);
+        } catch (e: any) {
+            onError(e.message);
+        }
+    };
+
+    const config = loadPrinterConfig();
+    if (config.mode !== 'escpos') {
+        printViaBrowser();
+        return;
     }
+
+    const payload = buildAllRepairTicketsEscPosPayload(props);
+    void printTicketDirect(payload, config)
+        .then((res) => {
+            if (!res.ok && res.fallback) {
+                printViaBrowser();
+            }
+        })
+        .catch(() => {
+            printViaBrowser();
+        });
 };
