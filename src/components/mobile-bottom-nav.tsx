@@ -40,6 +40,7 @@ export function MobileBottomNav() {
 
   const items = ITEMS.filter((item) => {
     if (!profile) return false;
+    if (item.module === "repairs" && profile.enableRepairs === false) return false;
     if (!(profile.enabledModules || []).includes(item.module)) return false;
     if (cashierMode) return canOperatorAccessModule(activeOperator, item.module);
     return true;

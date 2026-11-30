@@ -1,289 +1,286 @@
 "use client";
 
+import { useCallback, useMemo, useState } from "react";
 import type { Table } from "@tanstack/react-table";
 import type { Product } from "@/lib/types";
 import { Button } from "../ui/button";
 import { Printer } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { renderToString } from "react-dom/server";
-import JsBarcode from "jsbarcode";
-import { ProductLabel, JSBARCODE_OPTIONS } from "./product-label";
 import { useCurrency } from "@/hooks/use-currency";
+import { useDashboardStore } from "@/contexts/dashboard-context";
+import { PrintLabelsDialog } from "./print-labels-dialog";
+import {
+    LABEL_FORMATS,
+    buildProductLabelHtml,
+    getLabelCss,
+    getProductLabelKey,
+    isLabelFormat,
+    type LabelFormat,
+    type LabelPrintConfig,
+} from "./product-label";
 
 type PrintLabelsButtonProps = {
     table: Table<Product>;
 };
 
+export type PrintLabelsJob = {
+    config: LabelPrintConfig;
+    copies: Record<string, number>;
+    businessName?: string;
+};
+
+function clampCopies(value: unknown): number {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) return 1;
+    return Math.min(500, Math.max(1, Math.floor(parsed)));
+}
+
+/** Reglas exactas de página para el rollo térmico y la planilla A4/Carta. */
+function getPageCss(format: LabelFormat): string {
+    if (format === "a4") {
+        return `
+@media print {
+    @page {
+        size: auto;
+        margin: 8mm;
+    }
+    html, body {
+        width: auto;
+        margin: 0;
+        padding: 0;
+    }
+    .mm-sheet {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 2mm;
+        align-content: start;
+    }
+    .mm-label,
+    .mm-label--a4 {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+}
+`;
+    }
+
+    const spec = LABEL_FORMATS[format];
+    return `
+@media print {
+    @page {
+        size: ${spec.widthMm}mm ${spec.heightMm}mm;
+        margin: 0;
+    }
+    html, body {
+        width: ${spec.widthMm}mm;
+        margin: 0;
+        padding: 0;
+    }
+    .mm-page {
+        width: ${spec.widthMm}mm;
+        height: ${spec.heightMm}mm;
+        overflow: hidden;
+        break-after: page;
+        page-break-after: always;
+    }
+    .mm-page:last-child {
+        break-after: auto;
+        page-break-after: auto;
+    }
+    .mm-label {
+        width: ${spec.widthMm}mm;
+        height: ${spec.heightMm}mm;
+        border: none !important;
+        box-shadow: none !important;
+    }
+}
+`;
+}
+
+/**
+ * Precalcula una etiqueta por copia y las inyecta en un iframe aislado.
+ * El SVG se genera antes de escribir el documento; nunca se usa el SKU como barcode.
+ */
 export const handlePrint = (
-  products: Product[],
-  currency: ReturnType<typeof useCurrency>,
-  onError: (message: string) => void
+    products: Product[],
+    currency: ReturnType<typeof useCurrency>,
+    job: PrintLabelsJob,
+    onError: (message: string) => void
 ) => {
-  const labelsHtml = renderToString(
-    <div className="labels-grid">
-      {products.map((product) => (
-        <ProductLabel key={product.id || product.sku} product={product} currency={currency} />
-      ))}
-    </div>
-  );
+    const format = isLabelFormat(job.config.format) ? job.config.format : "50x30";
+    const config: LabelPrintConfig = { ...job.config, format };
+    const isA4 = format === "a4";
 
-  const fullHtml = `
-        <html>
-            <head>
-                <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                <title>Etiquetas de Productos - COBRANZA ONLINE</title>
-                <style>
-                    @media print {
-                        @page {
-                            size: letter;
-                            margin: 0.4in;
-                        }
-                        * {
-                            -webkit-print-color-adjust: exact !important;
-                            print-color-adjust: exact !important;
-                        }
-                        body {
-                            -webkit-print-color-adjust: exact !important;
-                            print-color-adjust: exact !important;
-                            visibility: visible !important;
-                        }
-                        .label-container {
-                            break-inside: avoid !important;
-                            page-break-inside: avoid !important;
-                        }
-                        .barcode-svg g rect {
-                            fill: #000000 !important;
-                        }
-                        .barcode-svg g text {
-                            fill: #000000 !important;
-                        }
-                    }
-                    body {
-                        margin: 0;
-                        padding: 0;
-                        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-                        background-color: #fff;
-                        -webkit-print-color-adjust: exact;
-                        print-color-adjust: exact;
-                    }
-                    .labels-grid {
-                        display: grid;
-                        grid-template-columns: repeat(4, 1fr);
-                        gap: 0;
-                        align-items: stretch;
-                    }
-                    .label-container {
-                        border: 1px dotted #ccc;
-                        padding: 8px 6px;
-                        width: 1.75in;
-                        min-height: 1.1in;
-                        box-sizing: border-box;
-                        display: flex;
-                        flex-direction: column;
-                        justify-content: space-between;
-                        align-items: center;
-                        text-align: center;
-                        overflow: hidden;
-                        position: relative;
-                        break-inside: avoid;
-                        page-break-inside: avoid;
-                        background-color: #ffffff;
-                    }
-                    .label-container.label-with-barcode {
-                        padding: 6px 4px;
-                        min-height: 1.32in;
-                    }
-                    .label-header {
-                        width: 100%;
-                    }
-                    .product-name {
-                        font-size: 10px;
-                        font-weight: 800;
-                        line-height: 1.15;
-                        margin: 0;
-                        color: #000000;
-                        text-transform: uppercase;
-                        display: -webkit-box;
-                        -webkit-line-clamp: 2;
-                        -webkit-box-orient: vertical;
-                        overflow: hidden;
-                        text-align: center;
-                    }
-                    .label-middle {
-                        display: flex;
-                        flex-direction: column;
-                        align-items: center;
-                        justify-content: center;
-                        width: 100%;
-                    }
-                    .barcode-middle {
-                        margin: 2px 0;
-                        gap: 1px;
-                    }
-                    .product-sku-discrete {
-                        font-size: 9px;
-                        font-family: monospace;
-                        font-weight: 600;
-                        color: #222222;
-                        line-height: 1.1;
-                        letter-spacing: 0.5px;
-                    }
-                    .barcode-wrapper {
-                        width: 100%;
-                        display: flex;
-                        justify-content: center;
-                        align-items: center;
-                        background-color: #ffffff;
-                    }
-                    .barcode-svg {
-                        max-width: 100%;
-                        height: auto;
-                        display: block;
-                        margin: 0 auto;
-                        shape-rendering: crispEdges;
-                    }
-                    .barcode-svg g rect {
-                        fill: #000000 !important;
-                    }
-                    .barcode-svg g text {
-                        fill: #000000 !important;
-                    }
-                    .sku-box {
-                        border: 1px solid #000;
-                        padding: 1px 4px;
-                        margin: 4px 0;
-                        display: inline-block;
-                    }
-                    .product-sku {
-                        font-size: 8px;
-                        font-family: monospace;
-                        font-weight: bold;
-                        letter-spacing: 1px;
-                        color: #000000;
-                    }
-                    .label-footer {
-                        width: 100%;
-                        border-top: 1px solid #eee;
-                        padding-top: 3px;
-                    }
-                    .price-usd-row {
-                        display: flex;
-                        justify-content: center;
-                        align-items: baseline;
-                        gap: 1px;
-                        color: #000000;
-                        font-variant-numeric: tabular-nums;
-                    }
-                    .tabular-nums {
-                        font-variant-numeric: tabular-nums;
-                    }
-                    .currency-symbol {
-                        font-size: 10px;
-                        font-weight: bold;
-                    }
-                    .price-value {
-                        font-size: 17px;
-                        font-weight: 900;
-                        font-variant-numeric: tabular-nums;
-                    }
-                    .ref-only-text {
-                        font-size: 6px;
-                        font-weight: bold;
-                        color: #555;
-                        margin-top: -1px;
-                        text-transform: uppercase;
-                    }
-                </style>
-            </head>
-            <body>
-                ${labelsHtml}
-            </body>
-        </html>
-    `;
+    const labelsHtml: string[] = [];
+    products.forEach((product) => {
+        const key = getProductLabelKey(product);
+        const copies = clampCopies(job.copies[key] ?? 1);
+        for (let index = 0; index < copies; index += 1) {
+            labelsHtml.push(
+                buildProductLabelHtml({
+                    product,
+                    currency,
+                    config,
+                    businessName: job.businessName,
+                })
+            );
+        }
+    });
 
-  const iframe = document.createElement('iframe');
-  iframe.style.position = 'fixed';
-  iframe.style.right = '0';
-  iframe.style.bottom = '0';
-  iframe.style.width = '0px';
-  iframe.style.height = '0px';
-  iframe.style.border = 'none';
-  iframe.style.opacity = '0';
-  document.body.appendChild(iframe);
+    if (labelsHtml.length === 0) {
+        onError("No hay etiquetas para imprimir.");
+        return;
+    }
 
-  const doc = iframe.contentWindow?.document;
-  if (doc) {
+    const bodyHtml = isA4
+        ? `<div class="mm-sheet">${labelsHtml.join("")}</div>`
+        : labelsHtml
+              .map((labelHtml) => `<div class="mm-page">${labelHtml}</div>`)
+              .join("");
+
+    const fullHtml = `<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Etiquetas de Productos - Cobranza Online</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            background: #ffffff;
+        }
+        body {
+            font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+${getLabelCss()}
+${getPageCss(format)}
+    </style>
+</head>
+<body>${bodyHtml}</body>
+</html>`;
+
+    const iframe = document.createElement("iframe");
+    iframe.setAttribute("aria-hidden", "true");
+    iframe.setAttribute("title", "Documento de impresión de etiquetas");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0px";
+    iframe.style.height = "0px";
+    iframe.style.border = "none";
+    iframe.style.opacity = "0";
+    iframe.style.pointerEvents = "none";
+    document.body.appendChild(iframe);
+
+    const printWindow = iframe.contentWindow;
+    const doc = printWindow?.document;
+    if (!printWindow || !doc) {
+        iframe.remove();
+        onError("No se pudo inicializar el canal de impresión.");
+        return;
+    }
+
     doc.open();
     doc.write(fullHtml);
     doc.close();
 
-    // Respaldo adicional: asegurar que cualquier nodo <svg data-barcode> vacío se inicialice en el iframe
-    try {
-      const barcodeNodes = doc.querySelectorAll<SVGSVGElement>('svg[data-barcode]');
-      barcodeNodes.forEach((svgNode) => {
-        const code = svgNode.getAttribute('data-barcode')?.trim();
-        if (code && svgNode.childNodes.length === 0) {
-          JsBarcode(svgNode, code, JSBARCODE_OPTIONS);
+    window.setTimeout(() => {
+        try {
+            printWindow.focus();
+            printWindow.print();
+        } catch (err) {
+            console.warn("[PrintLabels] Error al abrir el diálogo de impresión:", err);
+            onError("No se pudo abrir el diálogo de impresión.");
+        } finally {
+            window.setTimeout(() => {
+                iframe.remove();
+            }, 1500);
         }
-      });
-    } catch (err) {
-      console.warn('[PrintLabels] Error al inicializar SVG en iframe:', err);
-    }
-
-    setTimeout(() => {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-        setTimeout(() => {
-            document.body.removeChild(iframe);
-        }, 1500);
-    }, 500);
-  } else {
-    onError("No se pudo inicializar el canal de impresión.");
-  }
+    }, 350);
 };
-
 
 export function PrintLabelsButton({ table }: PrintLabelsButtonProps) {
     const { toast } = useToast();
     const currency = useCurrency();
-    const selectedRows = table.getSelectedRowModel().rows;
-    const selectedProducts = selectedRows.map(row => row.original);
+    const { profile } = useDashboardStore();
+    const [isDialogOpen, setIsDialogOpen] = useState(false);
 
-    const handlePrintClick = () => {
-        if(selectedProducts.length === 0) {
+    const rowSelection = table.getState().rowSelection;
+    const selectedProducts = useMemo(
+        () => table.getSelectedRowModel().rows.map((row) => row.original),
+        [rowSelection, table]
+    );
+    const selectedCount = selectedProducts.length;
+    const businessName = profile?.businessName?.trim() || "";
+
+    const handleOpenDialog = () => {
+        if (selectedCount === 0) {
             toast({
-                variant: 'destructive',
-                title: 'Sin selección',
-                description: 'Marca los productos que deseas etiquetar en la tabla.'
+                variant: "destructive",
+                title: "Sin selección",
+                description: "Marca los productos que deseas etiquetar en la tabla.",
             });
             return;
         }
+        setIsDialogOpen(true);
+    };
 
-        handlePrint(selectedProducts, currency, (error) => {
-             toast({
-                variant: "destructive",
-                title: "Error de Impresión",
-                description: error,
-            });
-        });
-    }
+    const handleConfirmPrint = useCallback(
+        (job: { config: LabelPrintConfig; copies: Record<string, number> }) => {
+            handlePrint(
+                selectedProducts,
+                currency,
+                { ...job, businessName },
+                (error) => {
+                    toast({
+                        variant: "destructive",
+                        title: "Error de Impresión",
+                        description: error,
+                    });
+                }
+            );
+        },
+        [businessName, currency, selectedProducts, toast]
+    );
 
     return (
-        <Button
-            variant="outline"
-            size="sm"
-            onClick={handlePrintClick}
-            disabled={selectedRows.length === 0}
-            className="h-10 sm:h-9 gap-1.5 rounded-xl border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50 hover:text-slate-900"
-            aria-label="Imprimir etiquetas"
-        >
-            <Printer className="h-3.5 w-3.5 text-blue-600" />
-            <span className="hidden sm:inline">Etiquetas</span>
-            {selectedRows.length > 0 && (
-                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-600 px-1 text-[10px] font-semibold text-white">
-                    {selectedRows.length}
-                </span>
+        <>
+            <Button
+                variant="outline"
+                size="sm"
+                onClick={handleOpenDialog}
+                disabled={selectedCount === 0}
+                className="h-10 sm:h-9 gap-1.5 rounded-xl border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50 hover:text-slate-900"
+                aria-label="Configurar e imprimir etiquetas"
+                aria-haspopup="dialog"
+            >
+                <Printer className="h-3.5 w-3.5 text-blue-600" />
+                <span className="hidden sm:inline">Etiquetas</span>
+                {selectedCount > 0 && (
+                    <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-600 px-1 text-[10px] font-semibold text-white tabular-nums">
+                        {selectedCount}
+                    </span>
+                )}
+            </Button>
+
+            {isDialogOpen && (
+                <PrintLabelsDialog
+                    open={isDialogOpen}
+                    onOpenChange={setIsDialogOpen}
+                    products={selectedProducts}
+                    currency={currency}
+                    businessName={businessName}
+                    onPrint={handleConfirmPrint}
+                />
             )}
-        </Button>
-    )
+        </>
+    );
 }

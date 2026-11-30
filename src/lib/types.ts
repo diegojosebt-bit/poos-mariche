@@ -405,6 +405,17 @@ export type UserProfile = {
   email: string;
   accountName?: string;
   businessName?: string;
+  /** Rubro elegido en el registro (retail_bodegon, tech_repair, etc.). */
+  businessType?: string;
+  /**
+   * Controla la visibilidad del módulo de Reparaciones.
+   * En cuentas antiguas puede ser `undefined`: debe tratarse como `true`.
+   */
+  enableRepairs?: boolean;
+  /** Aceptación de Términos y Política de Privacidad al registrarse. */
+  legalAccepted?: boolean;
+  legalVersion?: string;
+  legalAcceptedAt?: string;
   businessAddress?: string;
   businessRIF?: string;
   businessPhone?: string;

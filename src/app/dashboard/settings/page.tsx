@@ -18,6 +18,7 @@ import {
     Database,
     ImagePlus,
     Trash2,
+    FileText,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,8 +36,10 @@ import { cn } from "@/lib/utils";
 import { Textarea } from "@/components/ui/textarea";
 import { SecurityGate } from "@/components/security-gate";
 import { ensureOnline } from "@/lib/offline-guard";
+import { BUSINESS_RUBROS, getBusinessRubro } from "@/lib/business-rubros";
 import { CashiersManager } from "@/components/settings/cashiers-manager";
 import { PrinterSettingsCard } from "@/components/settings/printer-settings-card";
+import { LegalSettingsSection } from "@/components/settings/legal-settings-section";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -63,6 +66,8 @@ const settingsSchema = z.object({
 
 const profileSchema = z.object({
     businessName: z.string().min(2, "Mínimo 2 caracteres"),
+    businessType: z.string().default("retail_general"),
+    enableRepairs: z.boolean().default(true),
     businessAddress: z.string().optional(),
     businessRIF: z.string().optional(),
     businessPhone: z.string().optional(),
@@ -77,7 +82,7 @@ const profileSchema = z.object({
     repairDisclaimer: z.string().optional(),
 });
 
-type SettingsTab = 'business' | 'printing' | 'team' | 'backup';
+type SettingsTab = 'business' | 'printing' | 'team' | 'backup' | 'legal';
 
 /**
  * Redimensiona y comprime un logo en `<canvas>` a máximo 240px de ancho
@@ -210,6 +215,8 @@ function SettingsContent() {
         resolver: zodResolver(profileSchema),
         defaultValues: {
             businessName: "",
+            businessType: "retail_general",
+            enableRepairs: true,
             businessAddress: "",
             businessRIF: "",
             businessPhone: "",
@@ -246,6 +253,8 @@ function SettingsContent() {
         if (profile) {
             profileForm.reset({
                 businessName: (profile.businessName || "").toUpperCase(),
+                businessType: getBusinessRubro(profile.businessType).id,
+                enableRepairs: profile.enableRepairs !== false,
                 businessAddress: (profile.businessAddress || "").toUpperCase(),
                 businessRIF: (profile.businessRIF || "").toUpperCase(),
                 businessPhone: (profile.businessPhone || "").toUpperCase(),
@@ -383,18 +392,20 @@ function SettingsContent() {
     };
 
     const currentLogoUrl = profileForm.watch("ticketLogoUrl");
+    const selectedBusinessRubro = getBusinessRubro(profileForm.watch("businessType"));
 
     const tabs: { id: SettingsTab; label: string; icon: typeof Store }[] = [
         { id: 'business', label: 'Negocio', icon: Store },
         { id: 'printing', label: 'Impresión', icon: Printer },
         { id: 'team', label: 'Cajeros y Seguridad', icon: ShieldCheck },
         { id: 'backup', label: 'Respaldo', icon: Database },
+        { id: 'legal', label: 'Legal', icon: FileText },
     ];
 
     return (
         <div className="min-h-0 flex-1 bg-slate-100/70">
             <main className="max-w-6xl mx-auto space-y-5 px-3.5 py-4 pb-20 sm:px-6 sm:py-5">
-                {/* 1. CABECERA Y BARRA DE 4 PESTAÑAS UNIFICADA */}
+                {/* 1. CABECERA Y BARRA DE 5 PESTAÑAS UNIFICADA */}
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-2.5">
                         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue-200/80 bg-blue-50 text-blue-600 shadow-sm">
@@ -405,7 +416,7 @@ function SettingsContent() {
                                 Configuración
                             </h1>
                             <p className="text-[11px] text-slate-500">
-                                Negocio, impresión térmica, equipo de cajeros y respaldos
+                                Negocio, impresión, cajeros, respaldos y documentación legal
                             </p>
                         </div>
                     </div>
@@ -463,6 +474,40 @@ function SettingsContent() {
                                     </div>
 
                                     <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                                        <FormField
+                                            control={profileForm.control}
+                                            name="businessType"
+                                            render={({ field }) => (
+                                                <FormItem className="space-y-1 sm:col-span-2">
+                                                    <FormLabel className="text-[11px] font-medium text-slate-600">
+                                                        Tipo de negocio / Rubro
+                                                    </FormLabel>
+                                                    <FormControl>
+                                                        <select
+                                                            {...field}
+                                                            onChange={(event) => {
+                                                                const rubro = getBusinessRubro(event.target.value);
+                                                                field.onChange(rubro.id);
+                                                                profileForm.setValue("enableRepairs", rubro.enableRepairs, {
+                                                                    shouldDirty: true,
+                                                                    shouldValidate: true,
+                                                                });
+                                                            }}
+                                                            className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-base font-medium text-slate-900 transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 sm:text-xs"
+                                                        >
+                                                            {BUSINESS_RUBROS.map((rubro) => (
+                                                                <option key={rubro.id} value={rubro.id}>
+                                                                    {rubro.label}
+                                                                </option>
+                                                            ))}
+                                                        </select>
+                                                    </FormControl>
+                                                    <p className="text-[10px] leading-relaxed text-slate-500">
+                                                        {selectedBusinessRubro.mode}
+                                                    </p>
+                                                </FormItem>
+                                            )}
+                                        />
                                         <FormField
                                             control={profileForm.control}
                                             name="businessName"
@@ -534,6 +579,34 @@ function SettingsContent() {
                                                             className="h-9 rounded-lg border-slate-200 bg-white text-base sm:text-xs font-medium uppercase text-slate-900"
                                                         />
                                                     </FormControl>
+                                                </FormItem>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={profileForm.control}
+                                            name="enableRepairs"
+                                            render={({ field }) => (
+                                                <FormItem className="sm:col-span-2">
+                                                    <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
+                                                        <div className="min-w-0 space-y-0.5">
+                                                            <div className="flex items-center gap-1.5">
+                                                                <Wrench className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                                                                <FormLabel className="text-[11px] font-medium text-slate-700">
+                                                                    Habilitar módulo de Reparaciones
+                                                                </FormLabel>
+                                                            </div>
+                                                            <p className="text-[10px] leading-relaxed text-slate-500">
+                                                                Muestra u oculta Reparaciones en el menú del dashboard.
+                                                            </p>
+                                                        </div>
+                                                        <FormControl>
+                                                            <Switch
+                                                                checked={field.value !== false}
+                                                                onCheckedChange={field.onChange}
+                                                                aria-label="Habilitar módulo de Reparaciones"
+                                                            />
+                                                        </FormControl>
+                                                    </div>
                                                 </FormItem>
                                             )}
                                         />
@@ -1043,6 +1116,9 @@ function SettingsContent() {
                         </section>
                     </div>
                 )}
+
+                {/* PESTAÑA 5: LEGAL */}
+                {activeTab === 'legal' && <LegalSettingsSection />}
             </main>
 
             {/* Confirmación limpia para exportar inventario completo */}

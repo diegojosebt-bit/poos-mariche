@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState, useEffect, useRef } from "react";
 import { useFirebase, initiateEmailSignIn, initiateEmailSignUp, sendResetEmail } from "@/firebase";
@@ -43,12 +43,23 @@ import {
   Sun,
   Moon,
   Download,
-  HelpCircle
+  HelpCircle,
+  ExternalLink,
+  FileText,
+  Store
 } from "lucide-react";
 import { usePwaInstall } from "@/contexts/pwa-install-context";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { ensureOnline } from "@/lib/offline-guard";
+import { LEGAL_VERSION, PRIVACY_DOCUMENT, TERMS_DOCUMENT, type LegalDocument } from "@/lib/legal-documents";
+import { LegalDocumentModal } from "@/components/legal/legal-document-modal";
+import {
+  BUSINESS_RUBROS,
+  DEFAULT_BUSINESS_RUBRO_ID,
+  getBusinessRubro,
+  type BusinessRubroId,
+} from "@/lib/business-rubros";
 import { doc, setDoc, updateDoc } from "firebase/firestore";
 import { deleteUser } from "firebase/auth";
 
@@ -67,6 +78,16 @@ const REGISTER_LOCKOUT_CONFIG = {
   maxAttempts: 3,
   durationsSeconds: [120, 600, 1800],
 };
+
+type RegisterErrorField =
+  | "accountName"
+  | "businessName"
+  | "businessPhone"
+  | "email"
+  | "password"
+  | "legal";
+
+type RegisterErrors = Partial<Record<RegisterErrorField, string>>;
 
 export function AuthView() {
   const { auth, firestore } = useFirebase();
@@ -100,10 +121,21 @@ export function AuthView() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [accountName, setAccountName] = useState("");
   const [businessName, setBusinessName] = useState("");
+  const [businessRIF, setBusinessRIF] = useState("");
   const [businessPhone, setBusinessPhone] = useState("");
+  const [businessType, setBusinessType] = useState<BusinessRubroId>(DEFAULT_BUSINESS_RUBRO_ID);
+  const [legalTermsAccepted, setLegalTermsAccepted] = useState(false);
+  const [legalPrivacyAccepted, setLegalPrivacyAccepted] = useState(false);
+  const [legalModalDocument, setLegalModalDocument] = useState<LegalDocument | null>(null);
+  const [isLegalModalOpen, setIsLegalModalOpen] = useState(false);
+  const [legalError, setLegalError] = useState(false);
+  const [registerErrors, setRegisterErrors] = useState<RegisterErrors>({});
   // Honeypot anti-bots invisible (si un bot lo rellena, se rechaza sin llamar a Firebase)
   const [companyWebsite, setCompanyWebsite] = useState("");
   const registerOpenedAtRef = useRef<number>(Date.now());
+
+  const selectedBusinessRubro = getBusinessRubro(businessType);
+  const legalAccepted = legalTermsAccepted && legalPrivacyAccepted;
 
   // Bloqueos persistentes (sobreviven recargas F5)
   const [lockoutTimer, setLockoutTimer] = useState(0);
@@ -247,6 +279,16 @@ export function AuthView() {
     }
 
     if (!isLogin) {
+      if (!legalTermsAccepted || !legalPrivacyAccepted) {
+        setLegalError(true);
+        toast({
+          variant: "destructive",
+          title: "Aceptación requerida",
+          description: "Debes aceptar los Términos y la Política de Privacidad para crear tu cuenta.",
+        });
+        return;
+      }
+      setLegalError(false);
       if (accountName.trim().length < 2) {
         toast({ variant: "destructive", title: "Nombre requerido", description: "Ingresa el nombre del propietario o de la cuenta." });
         return;
@@ -315,6 +357,9 @@ export function AuthView() {
             accountName: accountName.trim().slice(0, 80),
             businessName: businessName.trim().slice(0, 100),
             businessPhone: businessPhone.trim().slice(0, 25),
+            legalAccepted: true,
+            legalVersion: LEGAL_VERSION,
+            legalAcceptedAt: new Date().toISOString(),
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
             licenseStatus: 'pending',
@@ -920,15 +965,142 @@ export function AuthView() {
                     </div>
                   )}
 
+                  {!isLogin && (
+                    <div className="space-y-2.5 pt-1">
+                      {/* Checkbox 1: Términos */}
+                      <div
+                        className={cn(
+                          "rounded-xl border px-3 py-2.5 flex items-start gap-2.5 transition-colors duration-150",
+                          isDark
+                            ? (legalError && !legalTermsAccepted
+                                ? "border-red-400/50 bg-red-950/25 text-slate-100"
+                                : legalTermsAccepted
+                                ? "border-blue-500/40 bg-blue-950/30 text-slate-100"
+                                : "border-slate-800/80 bg-slate-900/60 text-slate-200")
+                            : (legalError && !legalTermsAccepted
+                                ? "border-red-300 bg-red-50/30 text-slate-900"
+                                : legalTermsAccepted
+                                ? "border-blue-500/40 bg-blue-50/30 text-slate-900"
+                                : "border-slate-200/80 bg-white/90 text-slate-900")
+                        )}
+                      >
+                        <input
+                          id="accept-terms"
+                          type="checkbox"
+                          checked={legalTermsAccepted}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setLegalTermsAccepted(checked);
+                            if (checked && legalPrivacyAccepted) {
+                              setLegalError(false);
+                            }
+                          }}
+                          className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-blue-600 focus:ring-2 focus:ring-blue-500/30 cursor-pointer accent-blue-600"
+                        />
+                        <label
+                          htmlFor="accept-terms"
+                          className="text-xs leading-relaxed select-none cursor-pointer flex-1"
+                        >
+                          <span>Acepto los </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setLegalModalDocument(TERMS_DOCUMENT);
+                              setIsLegalModalOpen(true);
+                            }}
+                            className={cn(
+                              "font-medium underline-offset-2 hover:underline inline-flex items-center gap-1",
+                              isDark ? "text-blue-400 hover:text-blue-300" : "text-blue-600 hover:text-blue-700"
+                            )}
+                          >
+                            <span>Términos y Condiciones de Uso, Licencia y Garantía</span>
+                            <FileText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          </button>
+                          <span className="text-red-500 font-bold ml-0.5" aria-hidden="true">*</span>
+                        </label>
+                      </div>
+
+                      {/* Checkbox 2: Privacidad */}
+                      <div
+                        className={cn(
+                          "rounded-xl border px-3 py-2.5 flex items-start gap-2.5 transition-colors duration-150",
+                          isDark
+                            ? (legalError && !legalPrivacyAccepted
+                                ? "border-red-400/50 bg-red-950/25 text-slate-100"
+                                : legalPrivacyAccepted
+                                ? "border-blue-500/40 bg-blue-950/30 text-slate-100"
+                                : "border-slate-800/80 bg-slate-900/60 text-slate-200")
+                            : (legalError && !legalPrivacyAccepted
+                                ? "border-red-300 bg-red-50/30 text-slate-900"
+                                : legalPrivacyAccepted
+                                ? "border-blue-500/40 bg-blue-50/30 text-slate-900"
+                                : "border-slate-200/80 bg-white/90 text-slate-900")
+                        )}
+                      >
+                        <input
+                          id="accept-privacy"
+                          type="checkbox"
+                          checked={legalPrivacyAccepted}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setLegalPrivacyAccepted(checked);
+                            if (checked && legalTermsAccepted) {
+                              setLegalError(false);
+                            }
+                          }}
+                          className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-blue-600 focus:ring-2 focus:ring-blue-500/30 cursor-pointer accent-blue-600"
+                        />
+                        <label
+                          htmlFor="accept-privacy"
+                          className="text-xs leading-relaxed select-none cursor-pointer flex-1"
+                        >
+                          <span>Acepto la </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setLegalModalDocument(PRIVACY_DOCUMENT);
+                              setIsLegalModalOpen(true);
+                            }}
+                            className={cn(
+                              "font-medium underline-offset-2 hover:underline inline-flex items-center gap-1",
+                              isDark ? "text-blue-400 hover:text-blue-300" : "text-blue-600 hover:text-blue-700"
+                            )}
+                          >
+                            <span>Política de Privacidad y Manejo de Datos</span>
+                            <FileText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          </button>
+                          <span className="text-red-500 font-bold ml-0.5" aria-hidden="true">*</span>
+                        </label>
+                      </div>
+
+                      {/* Error inline si intenta enviar sin aceptar */}
+                      {legalError && (
+                        <p
+                          role="alert"
+                          className={cn(
+                            "text-xs font-medium transition-opacity duration-150 motion-reduce:transition-none px-1",
+                            isDark ? "text-rose-400" : "text-rose-600"
+                          )}
+                        >
+                          Debes aceptar los Términos y la Política de Privacidad para crear tu cuenta.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
                   <div className="pt-2">
                     <Button
                       type="submit"
-                      className="w-full h-11 text-sm font-bold bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-lg shadow-emerald-600/30 rounded-xl transition-all duration-200 active:scale-[0.99] flex items-center justify-center gap-2"
-                      disabled={isLoading || lockoutTimer > 0}
+                      className="w-full h-10 rounded-lg text-sm font-medium bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-lg shadow-emerald-600/30 transition-all duration-150 active:scale-[0.98] focus-visible:ring-2 disabled:opacity-50 disabled:pointer-events-none disabled:active:scale-100 flex items-center justify-center gap-2"
+                      disabled={isLoading || lockoutTimer > 0 || (!isLogin && (!legalTermsAccepted || !legalPrivacyAccepted))}
                     >
                       {isLoading ? (
                         <>
-                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <Loader2 className="h-4 w-4 animate-spin shrink-0" />
                           <span>Procesando...</span>
                         </>
                       ) : (
@@ -961,6 +1133,7 @@ export function AuthView() {
                     onClick={() => {
                       setIsLogin(!isLogin);
                       setIsLoading(false);
+                      setLegalError(false);
                     }}
                     disabled={isLoading || lockoutTimer > 0}
                   >
@@ -1137,6 +1310,13 @@ export function AuthView() {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* Modal de Documentos Legales (Términos / Privacidad) */}
+      <LegalDocumentModal
+        document={legalModalDocument}
+        open={isLegalModalOpen}
+        onOpenChange={setIsLegalModalOpen}
+      />
     </div>
   );
 }

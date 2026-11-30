@@ -110,6 +110,7 @@ export function SidebarNav() {
   };
   
   const filteredNavItems = navItems.filter(item => {
+      if (item.module === 'repairs' && profile?.enableRepairs === false) return false;
       if (!item.module) return true;
       if (!profile) return false;
       const enabledModules = profile.enabledModules || [];
