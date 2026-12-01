@@ -889,12 +889,21 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
             const newEstimatedCost = activeRepairJob.estimatedCost - additionalDiscountToApply;
             const newPaidTotal = (activeRepairJob.amountPaid || 0) + paidToRepair;
             const isFullyPaid = newPaidTotal >= (newEstimatedCost - 0.01);
+            const trackingFlowEnabled = profile?.showRepairQr !== false;
+            const nextRepairStatus =
+                !trackingFlowEnabled &&
+                isFullyPaid &&
+                activeRepairJob.status !== 'Listo' &&
+                activeRepairJob.status !== 'Completado' &&
+                activeRepairJob.status !== 'Garantía'
+                    ? 'Pagado'
+                    : activeRepairJob.status;
 
             repairUpdateForCache = { 
                 estimatedCost: Number(newEstimatedCost.toFixed(2)),
                 amountPaid: Number(newPaidTotal.toFixed(2)), 
                 isPaid: isFullyPaid,
-                status: activeRepairJob.status,
+                status: nextRepairStatus,
                 partsConsumed: true,
                 consumedParts: [...(activeRepairJob.consumedParts || []), ...(activeRepairJob.reservedParts || [])],
                 reservedParts: []

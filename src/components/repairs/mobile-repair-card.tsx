@@ -6,6 +6,7 @@ import { Check, ChevronDown, Clock, PackageCheck } from "lucide-react";
 import type { RepairJob, RepairStatus } from "@/lib/types";
 import { useCurrency } from "@/hooks/use-currency";
 import { cn } from "@/lib/utils";
+import { useDashboardStore } from "@/contexts/dashboard-context";
 import { ActionsCell, ServiceTimer, StatusCell } from "@/components/repairs/columns";
 
 type MobileRepairCardProps = {
@@ -21,6 +22,7 @@ type MobileRepairCardProps = {
  */
 export function MobileRepairCard({ job, table }: MobileRepairCardProps) {
   const { format, getSymbol } = useCurrency();
+  const { profile } = useDashboardStore();
   const [expanded, setExpanded] = useState(false);
 
   const estimated = parseFloat(String(job.estimatedCost || 0)) || 0;
@@ -33,21 +35,24 @@ export function MobileRepairCard({ job, table }: MobileRepairCardProps) {
   const isWarranty = job.status === "Garantía";
   const isPending = job.status === "Pendiente";
   const isDeleted = job.isDeleted === true;
+  const trackingFlowEnabled = profile?.showRepairQr !== false;
   const statusAria = isDeleted
     ? "Eliminada"
     : isDelivered
       ? "Entregado"
-      : isReady
-        ? "Listo para retirar"
-        : isWarranty
-          ? "En garantía"
-          : isInRepair
-            ? "En reparación"
-            : isPending
-              ? "En taller"
-              : isUpToDate
+      : isWarranty
+        ? "En garantía"
+        : !trackingFlowEnabled
+          ? isUpToDate
+            ? "Por entregar"
+            : "Saldo deudor"
+          : isReady
+            ? "Listo para retirar"
+            : isInRepair
+              ? "En reparación"
+              : isPending
                 ? "En taller"
-                : "Saldo deudor";
+                : "En taller";
 
   const toggle = () => setExpanded((value) => !value);
 
@@ -82,6 +87,23 @@ export function MobileRepairCard({ job, table }: MobileRepairCardProps) {
                 <Check className="h-2.5 w-2.5 text-emerald-600" strokeWidth={2.5} />
                 Entregado
               </span>
+            ) : isWarranty ? (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-px text-[10px] font-semibold text-indigo-700 shadow-2xs">
+                <Check className="h-2.5 w-2.5 text-indigo-600" strokeWidth={2.5} />
+                Garantía
+              </span>
+            ) : !trackingFlowEnabled ? (
+              isUpToDate ? (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-blue-200/90 bg-blue-50/70 px-2 py-px text-[10px] font-semibold text-blue-700 shadow-2xs">
+                  <PackageCheck className="h-2.5 w-2.5 text-blue-600" />
+                  Por entregar
+                </span>
+              ) : (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-rose-200/90 bg-rose-50/70 px-2 py-px text-[10px] font-semibold text-rose-700 shadow-2xs">
+                  <Clock className="h-2.5 w-2.5 text-rose-600" />
+                  Deudor
+                </span>
+              )
             ) : isReady ? (
               <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-px text-[10px] font-semibold text-emerald-700 shadow-2xs">
                 <PackageCheck className="h-2.5 w-2.5 text-emerald-600" />
@@ -91,11 +113,6 @@ export function MobileRepairCard({ job, table }: MobileRepairCardProps) {
               <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-blue-200/90 bg-blue-50/70 px-2 py-px text-[10px] font-semibold text-blue-700 shadow-2xs">
                 <PackageCheck className="h-2.5 w-2.5 text-blue-600" />
                 En reparación
-              </span>
-            ) : isWarranty ? (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-px text-[10px] font-semibold text-indigo-700 shadow-2xs">
-                <Check className="h-2.5 w-2.5 text-indigo-600" strokeWidth={2.5} />
-                Garantía
               </span>
             ) : isPending ? (
               <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-px text-[10px] font-semibold text-amber-800 shadow-2xs">

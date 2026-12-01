@@ -200,6 +200,7 @@ export const ActionsCell = ({ repairJob, table }: { repairJob: RepairJob, table:
     const remainingBalance = Math.max(0, estimatedCost - amountPaid);
     const isFullyPaid = repairJob.isPaid === true || remainingBalance <= 0.009;
     const hasPendingDebt = !isFullyPaid && remainingBalance > 0.009;
+    const useTrackingFlow = profile?.showRepairQr !== false;
 
     const handlePay = () => {
         // Evita un segundo pago mientras el primero sigue en la cola offline:
@@ -641,45 +642,75 @@ export const ActionsCell = ({ repairJob, table }: { repairJob: RepairJob, table:
                     <DropdownMenuContent align="end">
                         <DropdownMenuLabel>Acciones</DropdownMenuLabel>
 
-                        {/* Flujo: Pendiente → En reparación → Listo → Entregado. */}
-                        {repairJob.status === 'Listo' ? (
-                            <DropdownMenuItem
-                                onSelect={() => setIsDeliverDialogOpen(true)}
-                                className="text-emerald-700 font-bold bg-emerald-50/60"
-                            >
-                                <PackageCheck className="mr-2 h-4 w-4 text-emerald-600" />
-                                Entregar
-                            </DropdownMenuItem>
-                        ) : repairJob.status === 'Pendiente' ? (
-                            <DropdownMenuItem
-                                onSelect={() => void handleMarkInRepair()}
-                                className="text-blue-700 font-bold bg-blue-50/60"
-                            >
-                                <Wrench className="mr-2 h-4 w-4 text-blue-600" />
-                                Marcar en reparación
-                            </DropdownMenuItem>
-                        ) : (repairJob.status === 'En reparación' || repairJob.status === 'Pagado') ? (
-                            <DropdownMenuItem
-                                onSelect={() => void handleMarkReady()}
-                                className="text-blue-700 font-bold bg-blue-50/60"
-                            >
-                                <CheckCircle className="mr-2 h-4 w-4 text-blue-600" />
-                                Marcar Listo
-                            </DropdownMenuItem>
-                        ) : null}
+                        {/* Con QR activo: Pendiente → En reparación → Listo → Entregado. */}
+                        {!useTrackingFlow ? (
+                            <>
+                                {!isFullyPaid &&
+                                    repairJob.status !== 'Completado' &&
+                                    repairJob.status !== 'Garantía' && (
+                                        <DropdownMenuItem
+                                            onSelect={() => handlePay()}
+                                            className="text-amber-600 font-bold bg-amber-50/50"
+                                            title="Cobra el saldo pendiente del cliente"
+                                        >
+                                            <DollarSign className="mr-2 h-4 w-4" />
+                                            Cobrar Saldo (${remainingBalance.toFixed(2)})
+                                        </DropdownMenuItem>
+                                    )}
+                                {isFullyPaid &&
+                                    repairJob.status !== 'Completado' &&
+                                    repairJob.status !== 'Garantía' && (
+                                        <DropdownMenuItem
+                                            onSelect={() => setIsDeliverDialogOpen(true)}
+                                            className="text-blue-700 font-bold bg-blue-50/60"
+                                        >
+                                            <PackageCheck className="mr-2 h-4 w-4 text-blue-600" />
+                                            Por entregar
+                                        </DropdownMenuItem>
+                                    )}
+                            </>
+                        ) : (
+                            <>
+                                {repairJob.status === 'Listo' ? (
+                                    <DropdownMenuItem
+                                        onSelect={() => setIsDeliverDialogOpen(true)}
+                                        className="text-emerald-700 font-bold bg-emerald-50/60"
+                                    >
+                                        <PackageCheck className="mr-2 h-4 w-4 text-emerald-600" />
+                                        Entregar
+                                    </DropdownMenuItem>
+                                ) : repairJob.status === 'Pendiente' ? (
+                                    <DropdownMenuItem
+                                        onSelect={() => void handleMarkInRepair()}
+                                        className="text-blue-700 font-bold bg-blue-50/60"
+                                    >
+                                        <Wrench className="mr-2 h-4 w-4 text-blue-600" />
+                                        Marcar en reparación
+                                    </DropdownMenuItem>
+                                ) : (repairJob.status === 'En reparación' || repairJob.status === 'Pagado') ? (
+                                    <DropdownMenuItem
+                                        onSelect={() => void handleMarkReady()}
+                                        className="text-blue-700 font-bold bg-blue-50/60"
+                                    >
+                                        <CheckCircle className="mr-2 h-4 w-4 text-blue-600" />
+                                        Marcar Listo
+                                    </DropdownMenuItem>
+                                ) : null}
 
-                        {hasPendingDebt &&
-                            repairJob.status !== 'Completado' &&
-                            repairJob.status !== 'Garantía' && (
-                                <DropdownMenuItem
-                                    onSelect={() => handlePay()}
-                                    className="text-amber-600 font-bold bg-amber-50/50"
-                                    title="Cobra el saldo pendiente del cliente"
-                                >
-                                    <DollarSign className="mr-2 h-4 w-4" />
-                                    Cobrar Saldo (${remainingBalance.toFixed(2)})
-                                </DropdownMenuItem>
-                            )}
+                                {hasPendingDebt &&
+                                    repairJob.status !== 'Completado' &&
+                                    repairJob.status !== 'Garantía' && (
+                                        <DropdownMenuItem
+                                            onSelect={() => handlePay()}
+                                            className="text-amber-600 font-bold bg-amber-50/50"
+                                            title="Cobra el saldo pendiente del cliente"
+                                        >
+                                            <DollarSign className="mr-2 h-4 w-4" />
+                                            Cobrar Saldo (${remainingBalance.toFixed(2)})
+                                        </DropdownMenuItem>
+                                    )}
+                            </>
+                        )}
 
                         {/* Regla B: pagada o entregada no se edita; sólo un reembolso la libera. */}
                         {/* Pagada o entregada: se puede VER (solo lectura), no editar. */}
@@ -949,6 +980,39 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
             >
                 <ShieldCheck className="h-3 w-3 shrink-0 text-indigo-600" />
                 Garantía
+            </span>
+        );
+    }
+
+    // Sin QR activo se conserva el flujo anterior: pagado → Por entregar → Entregado.
+    if (profile?.showRepairQr === false) {
+        if (isFullyPaid) {
+            return (
+                <button
+                    type="button"
+                    onClick={() => handleStatusChange('Completado')}
+                    disabled={isUpdating}
+                    title="Marcar como entregado"
+                    aria-label="Por entregar"
+                    className="inline-flex h-6 items-center justify-center gap-1 rounded-md bg-blue-600 px-2 text-[11px] font-medium text-white shadow-sm transition-all duration-150 hover:bg-blue-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                    {isUpdating ? (
+                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                    ) : (
+                        <PackageCheck className="h-3.5 w-3.5 shrink-0" />
+                    )}
+                    Por entregar
+                </button>
+            );
+        }
+
+        return (
+            <span
+                className="inline-flex items-center gap-1.5 rounded-full border border-rose-200/90 bg-rose-50/70 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 shadow-2xs whitespace-nowrap"
+                title="Saldo deudor pendiente de cobro"
+            >
+                <Clock className="h-3 w-3 shrink-0 text-rose-600" />
+                Deudor
             </span>
         );
     }
