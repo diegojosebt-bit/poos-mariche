@@ -29,8 +29,9 @@ export function MobileRepairCard({ job, table }: MobileRepairCardProps) {
   const isUpToDate = job.isPaid || debt <= 0.009;
   const isDelivered = job.status === "Completado";
   const isReady = job.status === "Listo";
-  const isInRepair = job.status === "Pagado";
+  const isInRepair = job.status === "En reparación" || job.status === "Pagado";
   const isWarranty = job.status === "Garantía";
+  const isPending = job.status === "Pendiente";
   const isDeleted = job.isDeleted === true;
   const statusAria = isDeleted
     ? "Eliminada"
@@ -42,9 +43,11 @@ export function MobileRepairCard({ job, table }: MobileRepairCardProps) {
           ? "En garantía"
           : isInRepair
             ? "En reparación"
-            : isUpToDate
-              ? "Recibido"
-              : "Saldo deudor";
+            : isPending
+              ? "En taller"
+              : isUpToDate
+                ? "En taller"
+                : "Saldo deudor";
 
   const toggle = () => setExpanded((value) => !value);
 
@@ -94,10 +97,10 @@ export function MobileRepairCard({ job, table }: MobileRepairCardProps) {
                 <Check className="h-2.5 w-2.5 text-indigo-600" strokeWidth={2.5} />
                 Garantía
               </span>
-            ) : isUpToDate ? (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-px text-[10px] font-medium text-amber-800 shadow-2xs">
-                <PackageCheck className="h-2.5 w-2.5 text-amber-600" />
-                Recibido
+            ) : isPending ? (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-px text-[10px] font-semibold text-amber-800 shadow-2xs">
+                <Clock className="h-2.5 w-2.5 text-amber-600" />
+                En taller
               </span>
             ) : (
               <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-rose-200/90 bg-rose-50/70 px-2 py-px text-[10px] font-semibold text-rose-700 shadow-2xs">

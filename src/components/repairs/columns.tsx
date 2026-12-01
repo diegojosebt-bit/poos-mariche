@@ -15,7 +15,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Eye, PackageCheck, MoreHorizontal, Edit, Trash2, DollarSign, Printer, ArrowUpDown, Loader2, History, Clock, FileText, Tag, StickyNote, Lock, CheckCircle, Check, ChevronRight, QrCode, Link2, MessageCircle, ShieldCheck } from "lucide-react"
+import { Eye, PackageCheck, MoreHorizontal, Edit, Trash2, DollarSign, Printer, ArrowUpDown, Loader2, History, Clock, FileText, Tag, StickyNote, Lock, CheckCircle, Check, ChevronRight, QrCode, Link2, MessageCircle, ShieldCheck, Wrench } from "lucide-react"
 import { Badge } from "../ui/badge"
 import { useToast } from "@/hooks/use-toast"
 import {
@@ -50,7 +50,7 @@ import {
   syncPublicRepairTracking,
 } from "@/lib/repair-tracking"
 
-const repairStatuses: RepairStatus[] = ['Pendiente', 'Pagado', 'Listo', 'Completado', 'Garantía'];
+const repairStatuses: RepairStatus[] = ['Pendiente', 'En reparación', 'Pagado', 'Listo', 'Completado', 'Garantía'];
 
 export function ServiceTimer({ createdAt, completedAt, status }: { createdAt: string, completedAt?: string, status: RepairStatus }) {
     const [duration, setDuration] = useState("");
@@ -324,6 +324,38 @@ export const ActionsCell = ({ repairJob, table }: { repairJob: RepairJob, table:
         }
     };
 
+    const handleMarkInRepair = async () => {
+        if (!firestore || !user || !repairJob.id) return;
+        if (!ensureOnline(toast, 'Marcar equipo en reparación')) return;
+        try {
+            await runTransaction(firestore, async (transaction) => {
+                const jobRef = doc(firestore, 'users', user.uid, 'repair_jobs', repairJob.id!);
+                const jobSnap = await transaction.get(jobRef);
+                if (!jobSnap.exists()) return;
+                transaction.update(jobRef, { status: 'En reparación' });
+            });
+
+            const update = { status: 'En reparación' as RepairStatus };
+            updateCachedItem(repairJob.id, update);
+            queryCache.patchItem(user.uid, 'repair_jobs', repairJob.id, update);
+            const published = await syncPublicRepairTracking({
+                firestore,
+                ownerUid: user.uid,
+                profile,
+                repairJob: { ...repairJob, status: 'En reparación' },
+            });
+            toast({
+                title: "Equipo en Reparación",
+                description: published
+                    ? "El cliente ya puede ver que el equipo está en reparación."
+                    : "El estado cambió, pero el seguimiento público no se pudo publicar.",
+                variant: published ? "default" : "destructive",
+            });
+        } catch (error: any) {
+            toast({ variant: "destructive", title: "Error", description: error.message });
+        }
+    };
+
     const handleMarkReady = async () => {
         if (!firestore || !user || !repairJob.id) return;
         if (!ensureOnline(toast, 'Marcar equipo listo')) return;
@@ -338,13 +370,19 @@ export const ActionsCell = ({ repairJob, table }: { repairJob: RepairJob, table:
             const update = { status: 'Listo' as RepairStatus };
             updateCachedItem(repairJob.id, update);
             queryCache.patchItem(user.uid, 'repair_jobs', repairJob.id, update);
-            void syncPublicRepairTracking({
+            const published = await syncPublicRepairTracking({
                 firestore,
                 ownerUid: user.uid,
                 profile,
                 repairJob: { ...repairJob, status: 'Listo' },
             });
-            toast({ title: "Equipo Marcado como Listo", description: "El cliente ya puede pasar a retirarlo." });
+            toast({
+                title: "Equipo Marcado como Listo",
+                description: published
+                    ? "El cliente ya puede pasar a retirarlo."
+                    : "El estado cambió, pero el seguimiento público no se pudo publicar.",
+                variant: published ? "default" : "destructive",
+            });
         } catch (error: any) {
             toast({ variant: "destructive", title: "Error", description: error.message });
         }
@@ -409,14 +447,20 @@ export const ActionsCell = ({ repairJob, table }: { repairJob: RepairJob, table:
                 transaction.update(jobRef, updateData);
             });
 
-            void syncPublicRepairTracking({
+            const published = await syncPublicRepairTracking({
                 firestore,
                 ownerUid: user.uid,
                 profile,
                 repairJob: { ...repairJob, status: 'Completado' },
             });
 
-            toast({ title: "Equipo Entregado con Éxito", description: "Se ha finalizado la orden y activado la garantía." });
+            toast({
+                title: "Equipo Entregado con Éxito",
+                description: published
+                    ? "Se ha finalizado la orden y activado la garantía."
+                    : "Se entregó la orden, pero el seguimiento público no se pudo actualizar.",
+                variant: published ? "default" : "destructive",
+            });
             setIsDeliverDialogOpen(false);
         } catch (error: any) {
             toast({ variant: "destructive", title: "Error al entregar", description: error.message });
@@ -597,7 +641,7 @@ export const ActionsCell = ({ repairJob, table }: { repairJob: RepairJob, table:
                     <DropdownMenuContent align="end">
                         <DropdownMenuLabel>Acciones</DropdownMenuLabel>
 
-                        {/* Flujo: Pendiente/Pagado → Listo → Entregado. */}
+                        {/* Flujo: Pendiente → En reparación → Listo → Entregado. */}
                         {repairJob.status === 'Listo' ? (
                             <DropdownMenuItem
                                 onSelect={() => setIsDeliverDialogOpen(true)}
@@ -606,16 +650,15 @@ export const ActionsCell = ({ repairJob, table }: { repairJob: RepairJob, table:
                                 <PackageCheck className="mr-2 h-4 w-4 text-emerald-600" />
                                 Entregar
                             </DropdownMenuItem>
-                        ) : !isFullyPaid ? (
+                        ) : repairJob.status === 'Pendiente' ? (
                             <DropdownMenuItem
-                                onSelect={() => handlePay()}
-                                className="text-amber-600 font-bold bg-amber-50/50"
-                                title="La entrega se habilita al saldar la deuda"
+                                onSelect={() => void handleMarkInRepair()}
+                                className="text-blue-700 font-bold bg-blue-50/60"
                             >
-                                <DollarSign className="mr-2 h-4 w-4" />
-                                Cobrar Saldo (${remainingBalance.toFixed(2)})
+                                <Wrench className="mr-2 h-4 w-4 text-blue-600" />
+                                Marcar en reparación
                             </DropdownMenuItem>
-                        ) : (repairJob.status === 'Pendiente' || repairJob.status === 'Pagado') ? (
+                        ) : (repairJob.status === 'En reparación' || repairJob.status === 'Pagado') ? (
                             <DropdownMenuItem
                                 onSelect={() => void handleMarkReady()}
                                 className="text-blue-700 font-bold bg-blue-50/60"
@@ -625,27 +668,18 @@ export const ActionsCell = ({ repairJob, table }: { repairJob: RepairJob, table:
                             </DropdownMenuItem>
                         ) : null}
 
-                        {(repairJob.status === 'Pendiente' || repairJob.status === 'Pagado') && hasPendingDebt && (
-                            <DropdownMenuItem
-                                onSelect={() => void handleMarkReady()}
-                                className="text-slate-700"
-                                title="Permite cobrar al momento de la entrega"
-                            >
-                                <CheckCircle className="mr-2 h-4 w-4 text-slate-500" />
-                                Marcar Listo (cobrar al entregar)
-                            </DropdownMenuItem>
-                        )}
-
-                        {repairJob.status === 'Listo' && hasPendingDebt && (
-                            <DropdownMenuItem
-                                onSelect={() => handlePay()}
-                                className="text-amber-600 font-bold bg-amber-50/50"
-                                title="Cobra el saldo antes de entregar el equipo"
-                            >
-                                <DollarSign className="mr-2 h-4 w-4" />
-                                Cobrar Saldo (${remainingBalance.toFixed(2)})
-                            </DropdownMenuItem>
-                        )}
+                        {hasPendingDebt &&
+                            repairJob.status !== 'Completado' &&
+                            repairJob.status !== 'Garantía' && (
+                                <DropdownMenuItem
+                                    onSelect={() => handlePay()}
+                                    className="text-amber-600 font-bold bg-amber-50/50"
+                                    title="Cobra el saldo pendiente del cliente"
+                                >
+                                    <DollarSign className="mr-2 h-4 w-4" />
+                                    Cobrar Saldo (${remainingBalance.toFixed(2)})
+                                </DropdownMenuItem>
+                            )}
 
                         {/* Regla B: pagada o entregada no se edita; sólo un reembolso la libera. */}
                         {/* Pagada o entregada: se puede VER (solo lectura), no editar. */}
@@ -781,12 +815,12 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
     const handleStatusChange = async (newStatus: RepairStatus) => {
         if (!firestore || !user || !repairJob.id || repairJob.status === 'Completado' || isUpdating) return;
 
-        // Guardia de interfaz: "Pagado" y "Completado" exigen pago completo.
-        if ((newStatus === 'Pagado' || newStatus === 'Completado') && hasPendingDebt) {
+        // Sólo la entrega exige el pago completo. El avance del taller es independiente.
+        if (newStatus === 'Completado' && hasPendingDebt) {
             toast({
                 variant: "destructive",
-                title: newStatus === 'Pagado' ? "Pago incompleto" : "Entrega bloqueada por deuda",
-                description: `Esta reparación tiene un saldo pendiente de $${remainingBalance.toFixed(2)}. Cobra el saldo completo antes de marcarla como ${newStatus.toLowerCase()}.`
+                title: "Entrega bloqueada por deuda",
+                description: `Esta reparación tiene un saldo pendiente de $${remainingBalance.toFixed(2)}. Cobra el saldo completo antes de entregarla.`
             });
             return;
         }
@@ -803,14 +837,14 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
                 if (!jobSnap.exists()) return;
                 const jobData = jobSnap.data() as RepairJob;
 
-                // Verificación atómica en base de datos: ni "Pagado" ni
-                // "Completado" sin que el saldo esté cubierto.
-                if (newStatus === 'Pagado' || newStatus === 'Completado') {
+                // Verificación atómica en base de datos: sólo "Completado"
+                // exige que el saldo esté cubierto.
+                if (newStatus === 'Completado') {
                     const dbEstimated = Number(jobData.estimatedCost || 0);
                     const dbPaid = Number(jobData.amountPaid || 0);
                     const dbRemaining = Math.max(0, dbEstimated - dbPaid);
                     if (dbRemaining > 0.009 && !jobData.isPaid) {
-                        throw new Error(`Saldo pendiente de $${dbRemaining.toFixed(2)}: no se puede marcar como ${newStatus.toLowerCase()} sin cobrar el total.`);
+                        throw new Error(`Saldo pendiente de $${dbRemaining.toFixed(2)}: no se puede entregar sin cobrar el total.`);
                     }
                 }
 
@@ -856,14 +890,27 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
                 transaction.update(jobRef, updateData);
             });
 
-            void syncPublicRepairTracking({
+            const published = await syncPublicRepairTracking({
                 firestore,
                 ownerUid: user.uid,
                 profile,
                 repairJob: { ...repairJob, status: newStatus },
             });
 
-            toast({ title: newStatus === 'Completado' ? 'Equipo Entregado y Finalizado' : newStatus === 'Listo' ? 'Equipo listo para retirar' : 'Estado Actualizado' });
+            toast({
+                title:
+                    newStatus === 'Completado'
+                        ? 'Equipo Entregado y Finalizado'
+                        : newStatus === 'Listo'
+                            ? 'Equipo listo para retirar'
+                            : newStatus === 'En reparación'
+                                ? 'Equipo en Reparación'
+                                : 'Estado Actualizado',
+                description: published
+                    ? undefined
+                    : 'El estado cambió, pero el seguimiento público no se pudo publicar.',
+                variant: published ? 'default' : 'destructive',
+            });
         } catch (e: any) {
             toast({ variant: "destructive", title: "Error", description: e.message });
         } finally {
@@ -931,28 +978,43 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
         );
     }
 
-    if (status === 'Pendiente' || status === 'Pagado') {
+    if (status === 'Pendiente') {
         return (
             <div className="flex flex-wrap items-center justify-start gap-1.5">
                 <span
-                    className={cn(
-                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap",
-                        status === 'Pagado'
-                            ? "border-blue-200 bg-blue-50 text-blue-700"
-                            : hasPendingDebt
-                                ? "border-rose-200/90 bg-rose-50/70 text-rose-700"
-                                : "border-amber-200 bg-amber-50 text-amber-800"
-                    )}
-                    title={status === 'Pagado' ? "Pago confirmado; en reparación" : hasPendingDebt ? "Saldo deudor pendiente de cobro" : "Orden recibida"}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 whitespace-nowrap"
+                    title="Equipo recibido en el taller"
                 >
-                    {status === 'Pagado' ? (
-                        <Clock className="h-3 w-3 shrink-0" />
-                    ) : hasPendingDebt ? (
-                        <Clock className="h-3 w-3 shrink-0" />
+                    <Clock className="h-3 w-3 shrink-0" />
+                    En taller
+                </span>
+                <button
+                    type="button"
+                    onClick={() => handleStatusChange('En reparación')}
+                    disabled={isUpdating}
+                    title="Marcar el equipo en reparación"
+                    aria-label="Marcar en reparación"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-blue-600 text-white shadow-sm transition-all duration-150 hover:bg-blue-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                    {isUpdating ? (
+                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                     ) : (
-                        <Check className="h-3 w-3 shrink-0" />
+                        <Wrench className="h-3.5 w-3.5 shrink-0" strokeWidth={2.4} />
                     )}
-                    {status === 'Pagado' ? 'En reparación' : hasPendingDebt ? 'Deudor' : 'Recibido'}
+                </button>
+            </div>
+        );
+    }
+
+    if (status === 'En reparación' || status === 'Pagado') {
+        return (
+            <div className="flex flex-wrap items-center justify-start gap-1.5">
+                <span
+                    className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700 whitespace-nowrap"
+                    title="Equipo en proceso de reparación"
+                >
+                    <Clock className="h-3 w-3 shrink-0" />
+                    En reparación
                 </span>
                 <button
                     type="button"
@@ -978,7 +1040,7 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
             title="Saldo deudor pendiente de cobro"
         >
             <Clock className="h-3 w-3 shrink-0 text-rose-600" />
-            Deudor
+            En taller
         </span>
     );
 }

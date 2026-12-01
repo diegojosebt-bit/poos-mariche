@@ -889,19 +889,12 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
             const newEstimatedCost = activeRepairJob.estimatedCost - additionalDiscountToApply;
             const newPaidTotal = (activeRepairJob.amountPaid || 0) + paidToRepair;
             const isFullyPaid = newPaidTotal >= (newEstimatedCost - 0.01);
-            const nextRepairStatus =
-                isFullyPaid &&
-                activeRepairJob.status !== 'Listo' &&
-                activeRepairJob.status !== 'Completado' &&
-                activeRepairJob.status !== 'Garantía'
-                    ? 'Pagado'
-                    : activeRepairJob.status;
 
             repairUpdateForCache = { 
                 estimatedCost: Number(newEstimatedCost.toFixed(2)),
                 amountPaid: Number(newPaidTotal.toFixed(2)), 
                 isPaid: isFullyPaid,
-                status: nextRepairStatus,
+                status: activeRepairJob.status,
                 partsConsumed: true,
                 consumedParts: [...(activeRepairJob.consumedParts || []), ...(activeRepairJob.reservedParts || [])],
                 reservedParts: []
@@ -1170,7 +1163,7 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
         }
 
         if (repairJobId && repairUpdateForCache && activeRepairJob && firestore && user) {
-            void syncPublicRepairTracking({
+            const published = await syncPublicRepairTracking({
                 firestore,
                 ownerUid: user.uid,
                 profile,
@@ -1179,6 +1172,12 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
                     ...repairUpdateForCache,
                 } as RepairJob,
             });
+            if (!published) {
+                toast({
+                    title: "Seguimiento pendiente",
+                    description: "El pago se guardó, pero la ficha pública se actualizará al reconectar.",
+                });
+            }
         }
 
         if (onCheckoutSuccess) {

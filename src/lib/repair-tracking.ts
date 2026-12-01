@@ -2,13 +2,14 @@
 
 import QRCode from "qrcode";
 import type { Firestore } from "firebase/firestore";
-import { deleteDoc, doc, getDoc, setDoc } from "firebase/firestore";
+import { deleteDoc, doc, getDoc, onSnapshot, setDoc } from "firebase/firestore";
 import type { RepairJob, RepairStatus, UserProfile } from "./types";
 
 export const PUBLIC_REPAIR_TRACKING_COLLECTION = "public_repair_tracking";
 
 export const REPAIR_STATUSES: RepairStatus[] = [
   "Pendiente",
+  "En reparación",
   "Pagado",
   "Listo",
   "Completado",
@@ -150,8 +151,17 @@ export async function syncPublicRepairTracking(args: {
   profile?: UserProfile | null;
   repairJob: RepairJob;
   now?: string;
+  requireOnline?: boolean;
 }): Promise<boolean> {
   try {
+    if (
+      args.requireOnline &&
+      typeof navigator !== "undefined" &&
+      !navigator.onLine
+    ) {
+      return false;
+    }
+
     const payload = buildPublicRepairTracking(args);
     if (!payload) return false;
 
@@ -199,12 +209,19 @@ export async function fetchPublicRepairTracking(
   );
   if (!snapshot.exists()) return null;
 
-  const data = snapshot.data() as Partial<PublicRepairTracking>;
+  return parsePublicRepairTrackingData(normalized, snapshot.data());
+}
+
+function parsePublicRepairTrackingData(
+  code: string,
+  rawData: unknown
+): PublicRepairTracking | null {
+  const data = (rawData || {}) as Partial<PublicRepairTracking>;
 
   if (!isRepairStatus(data.status)) return null;
 
   return {
-    code: normalized,
+    code,
     ownerUid: typeof data.ownerUid === "string" ? data.ownerUid : "",
     businessName:
       typeof data.businessName === "string" && data.businessName.trim()
@@ -242,12 +259,43 @@ export async function fetchPublicRepairTracking(
   };
 }
 
+/**
+ * Escucha sólo la ficha pública del código consultado. Se usa únicamente en
+ * `/seguimiento/[code]` para que el cliente vea el cambio a "Listo" en vivo.
+ */
+export function subscribePublicRepairTracking(
+  firestore: Firestore,
+  code: string,
+  onData: (tracking: PublicRepairTracking | null) => void,
+  onError: (error: Error) => void
+): () => void {
+  const normalized = normalizeTrackingCode(code);
+  if (!normalized) {
+    onData(null);
+    return () => {};
+  }
+
+  return onSnapshot(
+    doc(firestore, PUBLIC_REPAIR_TRACKING_COLLECTION, normalized),
+    (snapshot) => {
+      if (!snapshot.exists()) {
+        onData(null);
+        return;
+      }
+      onData(parsePublicRepairTrackingData(normalized, snapshot.data()));
+    },
+    (error) => onError(error)
+  );
+}
+
 export function buildRepairTrackingUrl(code: string): string {
   const normalized = normalizeTrackingCode(code);
-  const base =
-    typeof window !== "undefined"
+  const configuredBase = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  const base = configuredBase
+    ? configuredBase
+    : typeof window !== "undefined"
       ? window.location.origin
-      : process.env.NEXT_PUBLIC_APP_URL || "https://cobranza.store";
+      : "https://cobranza.store";
 
   return `${base.replace(/\/$/, "")}/seguimiento/${encodeURIComponent(normalized)}`;
 }

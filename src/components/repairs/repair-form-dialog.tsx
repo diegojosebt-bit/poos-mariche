@@ -62,27 +62,16 @@ const formSchema = z.object({
   deviceMake: z.string().min(2, "Marca obligatoria"),
   deviceModel: z.string().min(1, "Modelo obligatorio"),
   reportedIssue: z.string().min(5, "Detalla la falla del equipo"),
-  status: z.enum(['Pendiente', 'Pagado', 'Listo', 'Completado', 'Garantía']),
+  status: z.enum(['Pendiente', 'En reparación', 'Pagado', 'Listo', 'Completado', 'Garantía']),
   notes: z.string().default(""),
   reservedParts: z.array(z.any()).default([]),
   isPromo: z.boolean().default(false),
 });
 
 /**
- * Regla de negocio: una reparación sólo puede quedar en "Pagado" cuando el
- * saldo está cubierto. Si se marca pagada con deuda, vuelve a "Pendiente".
- * "Completado" (entregado) no se toca para no revertir entregas ya hechas.
+ * El avance del taller es independiente del pago. "Pagado" queda como valor
+ * legado y el nuevo flujo usa "En reparación". El pago sólo actualiza montos.
  */
-function resolveRepairStatus(
-    status: z.infer<typeof formSchema>["status"],
-    paid: number,
-    total: number,
-): z.infer<typeof formSchema>["status"] {
-    const fullyPaid = paid >= total - 0.01;
-    if (status === "Pagado" && !fullyPaid) return "Pendiente";
-    if (status === "Pendiente" && fullyPaid) return "Pagado";
-    return status;
-}
 
 /**
  * Pieza manual: repuesto o servicio que no existe en el inventario.
@@ -590,14 +579,22 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
   const handleRemovePart = (productId: string) => form.setValue('reservedParts', reservedParts.filter(p => p.productId !== productId));
   const handleTogglePartPromo = (productId: string) => form.setValue('reservedParts', reservedParts.map(p => p.productId === productId ? { ...p, isPromo: !p.isPromo } : p));
 
-  const finishOrAddAnother = (savedJob: RepairJob, values: z.infer<typeof formSchema>, isOfflineMode: boolean) => {
+  const finishOrAddAnother = async (savedJob: RepairJob, values: z.infer<typeof formSchema>, isOfflineMode: boolean) => {
+    let published = true;
     if (firestore && user) {
-      void syncPublicRepairTracking({
+      published = await syncPublicRepairTracking({
         firestore,
         ownerUid: user.uid,
         profile,
         repairJob: savedJob,
       });
+      if (!published && !isOfflineMode) {
+        toast({
+          variant: 'destructive',
+          title: 'Seguimiento no publicado',
+          description: 'La orden se guardó, pero la ficha pública no. Reintenta al imprimir el ticket.',
+        });
+      }
     }
     onSaved?.(savedJob);
 
@@ -742,7 +739,7 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
                 partsCost: Number(calculatedPartsCost.toFixed(2)),
                 amountPaid: currentPaid,
                 isPaid: currentPaid >= (estimatedTotal - 0.01),
-                status: resolveRepairStatus(values.status, currentPaid, estimatedTotal),
+                status: values.status,
                 createdAt: new Date().toISOString(),
                 reservedParts: finalReservedParts.map(({ isConsumed, ...p }) => p),
                 consumedParts: finalConsumedParts.map(({ isConsumed, ...p }) => p),
@@ -756,7 +753,7 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
             // sincroniza sola. Esperar la confirmación del servidor colgaría el modal.
             void setDocumentNonBlocking(jobRef, finalData, { merge: true }).catch(() => {});
 
-            finishOrAddAnother(finalData as RepairJob, values, true);
+            await finishOrAddAnother(finalData as RepairJob, values, true);
         } catch (error: any) {
             addAnotherRef.current = false;
             toast({ variant: 'destructive', title: 'Error', description: error.message });
@@ -823,7 +820,7 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
                 amountPaid: currentPaid,
                 isPaid: currentPaid >= (estimatedTotal - 0.01),
                 // Regla: "Pagado" sólo existe si el saldo quedó cubierto.
-                status: resolveRepairStatus(values.status, currentPaid, estimatedTotal),
+                status: values.status,
                 createdAt: repairJob?.createdAt || new Date().toISOString(),
                 reservedParts: finalReservedParts.map(({isConsumed, ...p}) => p), 
                 consumedParts: finalConsumedParts.map(({isConsumed, ...p}) => p), 
@@ -836,7 +833,7 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
             transaction.set(jobRef, finalData, { merge: true });
             return finalData as RepairJob;
         });
-        finishOrAddAnother(finalJob, values, false);
+        await finishOrAddAnother(finalJob, values, false);
     } catch (e: any) {
         addAnotherRef.current = false;
         toast({ variant: "destructive", title: "Error", description: e.message });

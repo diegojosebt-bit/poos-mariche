@@ -53,7 +53,7 @@ export type ReservedPart = {
   manualPriceOffer?: number; 
 }
 
-export type RepairStatus = 'Pendiente' | 'Pagado' | 'Listo' | 'Completado' | 'Garantía';
+export type RepairStatus = 'Pendiente' | 'En reparación' | 'Pagado' | 'Listo' | 'Completado' | 'Garantía';
 
 export type RepairJob = {
   id?: string;

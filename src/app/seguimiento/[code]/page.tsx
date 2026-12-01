@@ -24,6 +24,7 @@ import type { RepairStatus } from "@/lib/types";
 import {
   fetchPublicRepairTracking,
   normalizeTrackingCode,
+  subscribePublicRepairTracking,
   type PublicRepairTracking,
 } from "@/lib/repair-tracking";
 
@@ -32,10 +33,16 @@ const STATUS_META: Record<
   { label: string; description: string; badge: string; dot: string }
 > = {
   Pendiente: {
-    label: "Pendiente",
-    description: "En taller",
+    label: "En taller",
+    description: "Equipo recibido",
     badge: "border-amber-200 bg-amber-50 text-amber-800",
     dot: "bg-amber-500",
+  },
+  "En reparación": {
+    label: "En reparación",
+    description: "Trabajo en proceso",
+    badge: "border-blue-200 bg-blue-50 text-blue-700",
+    dot: "bg-blue-500",
   },
   Pagado: {
     label: "En reparación",
@@ -108,40 +115,72 @@ export default function PublicTrackingDetailPage() {
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState("");
 
-  const loadTracking = useCallback(async (isManualRefresh = false) => {
+  const loadTracking = useCallback(
+    async (isManualRefresh = false) => {
+      if (!code) {
+        setNotFound(true);
+        setIsLoading(false);
+        return;
+      }
+
+      if (!firestore) return;
+
+      if (isManualRefresh) setIsRefreshing(true);
+      else setIsLoading(true);
+      setError("");
+      setNotFound(false);
+
+      try {
+        const data = await fetchPublicRepairTracking(firestore, code);
+        if (data) {
+          setTracking(data);
+        } else {
+          setTracking(null);
+          setNotFound(true);
+        }
+      } catch (loadError) {
+        console.warn("[PublicTracking] No se pudo consultar la orden:", loadError);
+        setError("No pudimos consultar la orden en este momento. Intenta de nuevo.");
+      } finally {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
+    },
+    [code, firestore]
+  );
+
+  useEffect(() => {
     if (!code) {
       setNotFound(true);
       setIsLoading(false);
       return;
     }
-
     if (!firestore) return;
 
-    if (isManualRefresh) setIsRefreshing(true);
-    else setIsLoading(true);
+    setIsLoading(true);
     setError("");
     setNotFound(false);
 
-    try {
-      const data = await fetchPublicRepairTracking(firestore, code);
-      if (data) {
+    const unsubscribe = subscribePublicRepairTracking(
+      firestore,
+      code,
+      (data) => {
         setTracking(data);
-      } else {
-        setTracking(null);
-        setNotFound(true);
+        setNotFound(!data);
+        setError("");
+        setIsLoading(false);
+        setIsRefreshing(false);
+      },
+      (subscriptionError) => {
+        console.warn("[PublicTracking] Error de suscripción:", subscriptionError);
+        setError("No pudimos consultar la orden en este momento. Intenta de nuevo.");
+        setIsLoading(false);
+        setIsRefreshing(false);
       }
-    } catch (loadError) {
-      console.warn("[PublicTracking] No se pudo consultar la orden:", loadError);
-      setError("No pudimos consultar la orden en este momento. Intenta de nuevo.");
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
-  }, [code, firestore]);
+    );
 
-  useEffect(() => {
-    void loadTracking(false);
-  }, [loadTracking]);
+    return unsubscribe;
+  }, [code, firestore]);
 
   useEffect(() => {
     document.title = tracking
@@ -153,7 +192,9 @@ export default function PublicTrackingDetailPage() {
   const activeStep =
     tracking?.status === "Pendiente"
       ? 0
-      : tracking?.status === "Pagado" || tracking?.status === "Garantía"
+      : tracking?.status === "En reparación" ||
+          tracking?.status === "Pagado" ||
+          tracking?.status === "Garantía"
         ? 1
         : tracking?.status === "Listo"
           ? 2
@@ -347,7 +388,7 @@ export default function PublicTrackingDetailPage() {
                   })}
                 </ol>
 
-                {paidInFull && tracking.status !== "Pendiente" && (
+                {paidInFull && tracking.totalAmount > 0 && (
                   <div className="mt-3 flex items-center justify-center gap-1.5 text-[10px] font-semibold text-emerald-700">
                     <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
                     Pago confirmado

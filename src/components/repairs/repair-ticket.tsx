@@ -350,31 +350,56 @@ function iframePrint(html: string, leftMargin: number = 0) {
     }
 }
 
-function syncTrackingBeforePrint(props: RepairTicketProps) {
-    if (props.profile?.showRepairQr === false || props.profile?.enableRepairs === false) return;
-    const ownerUid = props.ownerUid || props.profile?.uid;
-    if (!props.firestore || !ownerUid) return;
+async function publishTrackingBeforePrint(props: RepairTicketProps): Promise<boolean> {
+    if (props.profile?.showRepairQr === false || props.profile?.enableRepairs === false) {
+        return false;
+    }
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+        return false;
+    }
 
-    void syncPublicRepairTracking({
-        firestore: props.firestore,
-        ownerUid,
-        profile: props.profile,
-        repairJob: props.repairJob,
-    });
+    const ownerUid = props.ownerUid || props.profile?.uid;
+    if (!props.firestore || !ownerUid) return false;
+
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+        const published = await syncPublicRepairTracking({
+            firestore: props.firestore,
+            ownerUid,
+            profile: props.profile,
+            repairJob: props.repairJob,
+            requireOnline: true,
+        });
+        if (published) return true;
+        if (attempt < 2) {
+            await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+        }
+    }
+
+    return false;
 }
 
-export const handlePrintCustomerTicket = (props: RepairTicketProps, onError: (message: string) => void) => {
-    syncTrackingBeforePrint(props);
+export const handlePrintCustomerTicket = async (props: RepairTicketProps, onError: (message: string) => void) => {
     const qrEnabled =
         props.profile?.showRepairQr !== false &&
         props.profile?.enableRepairs !== false;
 
+    let published = false;
+    if (qrEnabled) {
+        published = await publishTrackingBeforePrint(props);
+        if (!published) {
+            onError("No se pudo publicar el seguimiento. El ticket se imprimirá sin QR.");
+        }
+    }
+
     const printViaBrowser = async () => {
         try {
             const leftMargin = props.profile?.printLeftMargin || 0;
-            const qrSvg = qrEnabled
+            const qrSvg = qrEnabled && published
                 ? await buildRepairTrackingQrSvg(props.repairJob.id || "")
                 : "";
+            if (qrEnabled && published && !qrSvg) {
+                onError("No se pudo generar el QR. El ticket se imprimirá sin código.");
+            }
             const html = renderToString(<CustomerTicket {...props} qrSvg={qrSvg} />);
             iframePrint(html, leftMargin);
         } catch (e: any) {
@@ -388,13 +413,14 @@ export const handlePrintCustomerTicket = (props: RepairTicketProps, onError: (me
         return;
     }
 
+    const qrActive = qrEnabled && published;
     const trackingUrl =
-        qrEnabled && props.repairJob.id
+        qrActive && props.repairJob.id
             ? buildRepairTrackingUrl(props.repairJob.id)
             : undefined;
     const payload = buildCustomerRepairEscPosPayload({
         ...props,
-        qrEnabled,
+        qrEnabled: qrActive,
         qrUrl: trackingUrl,
         qrCaption: trackingUrl
             ? `Escanea para ver el estado de tu equipo: ${props.repairJob.id}`
@@ -609,31 +635,53 @@ export function BatchCustomerTicket({ repairJobs, businessName, profile, bcvRate
     );
 }
 
-export const handlePrintBatchCustomerTicket = (props: BatchRepairTicketProps, onError: (message: string) => void) => {
+export const handlePrintBatchCustomerTicket = async (props: BatchRepairTicketProps, onError: (message: string) => void) => {
     if (!props.repairJobs.length) return;
     const qrEnabled =
         props.profile?.showRepairQr !== false &&
         props.profile?.enableRepairs !== false;
-
     const ownerUid = props.ownerUid || props.profile?.uid;
-    if (qrEnabled && props.firestore && ownerUid) {
-        props.repairJobs.forEach((repairJob) => {
-            void syncPublicRepairTracking({
-                firestore: props.firestore!,
-                ownerUid,
-                profile: props.profile,
-                repairJob,
-            });
+    const first = props.repairJobs[0];
+
+    let published = false;
+    if (qrEnabled && props.repairJobs.length === 1) {
+        published = await publishTrackingBeforePrint({
+            repairJob: first,
+            businessName: props.businessName,
+            profile: props.profile,
+            bcvRate: props.bcvRate,
+            parallelRate: props.parallelRate,
+            firestore: props.firestore,
+            ownerUid: props.ownerUid,
         });
+        if (!published) {
+            onError("No se pudo publicar el seguimiento. El ticket se imprimirá sin QR.");
+        }
+    } else if (qrEnabled && props.firestore && ownerUid) {
+        await Promise.all(
+            props.repairJobs.map((repairJob) =>
+                syncPublicRepairTracking({
+                    firestore: props.firestore!,
+                    ownerUid,
+                    profile: props.profile,
+                    repairJob,
+                    requireOnline: true,
+                })
+            )
+        );
     }
+
+    const qrActive = qrEnabled && props.repairJobs.length === 1 && published;
 
     const printViaBrowser = async () => {
         try {
             const leftMargin = props.profile?.printLeftMargin || 0;
-            const qrSvg =
-                qrEnabled && props.repairJobs.length === 1
-                    ? await buildRepairTrackingQrSvg(props.repairJobs[0].id || "")
-                    : "";
+            const qrSvg = qrActive
+                ? await buildRepairTrackingQrSvg(first?.id || "")
+                : "";
+            if (qrActive && !qrSvg) {
+                onError("No se pudo generar el QR. El ticket se imprimirá sin código.");
+            }
             const html = renderToString(
                 <BatchCustomerTicket {...props} qrSvg={qrSvg} />
             );
@@ -649,14 +697,11 @@ export const handlePrintBatchCustomerTicket = (props: BatchRepairTicketProps, on
         return;
     }
 
-    const trackingCode =
-        qrEnabled && props.repairJobs.length === 1
-            ? props.repairJobs[0]?.id
-            : undefined;
+    const trackingCode = qrActive ? first?.id : undefined;
     const trackingUrl = trackingCode ? buildRepairTrackingUrl(trackingCode) : undefined;
     const payload = buildBatchCustomerRepairEscPosPayload({
         ...props,
-        qrEnabled,
+        qrEnabled: qrActive,
         qrUrl: trackingUrl,
         qrCaption: trackingUrl
             ? `Escanea para ver el estado de tu equipo: ${trackingCode}`
@@ -673,18 +718,28 @@ export const handlePrintBatchCustomerTicket = (props: BatchRepairTicketProps, on
         });
 };
 
-export const handlePrintAllTickets = (props: RepairTicketProps, onError: (message: string) => void) => {
-    syncTrackingBeforePrint(props);
+export const handlePrintAllTickets = async (props: RepairTicketProps, onError: (message: string) => void) => {
     const qrEnabled =
         props.profile?.showRepairQr !== false &&
         props.profile?.enableRepairs !== false;
 
+    let published = false;
+    if (qrEnabled) {
+        published = await publishTrackingBeforePrint(props);
+        if (!published) {
+            onError("No se pudo publicar el seguimiento. El ticket se imprimirá sin QR.");
+        }
+    }
+
     const printViaBrowser = async () => {
         try {
             const leftMargin = props.profile?.printLeftMargin || 0;
-            const qrSvg = qrEnabled
+            const qrSvg = qrEnabled && published
                 ? await buildRepairTrackingQrSvg(props.repairJob.id || "")
                 : "";
+            if (qrEnabled && published && !qrSvg) {
+                onError("No se pudo generar el QR. El ticket se imprimirá sin código.");
+            }
             const html = renderToString(
                 <>
                     <CustomerTicket {...props} qrSvg={qrSvg} />
@@ -706,13 +761,14 @@ export const handlePrintAllTickets = (props: RepairTicketProps, onError: (messag
         return;
     }
 
+    const qrActive = qrEnabled && published;
     const trackingUrl =
-        qrEnabled && props.repairJob.id
+        qrActive && props.repairJob.id
             ? buildRepairTrackingUrl(props.repairJob.id)
             : undefined;
     const payload = buildAllRepairTicketsEscPosPayload({
         ...props,
-        qrEnabled,
+        qrEnabled: qrActive,
         qrUrl: trackingUrl,
         qrCaption: trackingUrl
             ? `Escanea para ver el estado de tu equipo: ${props.repairJob.id}`
