@@ -363,7 +363,7 @@ export function ExportRepairsDialog({ repairs: initialRepairs }: ExportRepairsDi
         <Button 
           variant="outline" 
           size="sm" 
-          className="h-10 shrink-0 gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50 hover:text-slate-900 sm:h-9 sm:px-3.5" 
+          className="h-9 shrink-0 gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50 hover:text-slate-900 sm:px-3.5"
           title="Exportar reparaciones a Excel"
           aria-label="Exportar reparaciones a Excel"
         >

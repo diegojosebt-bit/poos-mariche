@@ -185,7 +185,17 @@ function RepairHistoryDialog({ repairJob, children }: { repairJob: RepairJob, ch
   );
 }
 
-export const ActionsCell = ({ repairJob, table }: { repairJob: RepairJob, table: any }) => {
+export const ActionsCell = ({
+    repairJob,
+    table,
+    mobile = false,
+    showTrackingButton = true,
+}: {
+    repairJob: RepairJob;
+    table: any;
+    mobile?: boolean;
+    showTrackingButton?: boolean;
+}) => {
     const { toast } = useToast();
     const { firestore, user } = useFirebase();
     const { removeCachedItem, updateCachedItem, profile } = useDashboardStore();
@@ -602,7 +612,7 @@ export const ActionsCell = ({ repairJob, table }: { repairJob: RepairJob, table:
     return (
         <>
             <div className="flex items-center justify-end gap-1">
-                {profile?.showRepairQr !== false && profile?.enableRepairs !== false && (
+                {showTrackingButton && profile?.showRepairQr !== false && profile?.enableRepairs !== false && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <Button
@@ -644,7 +654,13 @@ export const ActionsCell = ({ repairJob, table }: { repairJob: RepairJob, table:
 
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" className="h-8 w-8 p-0">
+                    <Button
+                        variant="ghost"
+                        className={cn(
+                            "h-8 w-8 p-0",
+                            mobile && "inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50",
+                        )}
+                    >
                         <span className="sr-only">Abrir menú</span>
                         <MoreHorizontal className="h-4 w-4" />
                     </Button>
