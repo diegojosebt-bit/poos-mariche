@@ -73,13 +73,14 @@ export function RepairQrDialog({ repairJob }: RepairQrDialogProps) {
       setUrl(trackingUrl);
 
       if (firestore && user) {
-        const published = await syncPublicRepairTracking({
+        const syncResult = await syncPublicRepairTracking({
           firestore,
           ownerUid: user.uid,
           profile,
           repairJob,
         });
-        if (!published && !cancelled) {
+        if (!syncResult.ok && !cancelled) {
+          console.warn("[RepairQrDialog] Ficha pública pendiente:", syncResult);
           setError("El QR se generó, pero la ficha pública no se pudo sincronizar.");
         }
       }

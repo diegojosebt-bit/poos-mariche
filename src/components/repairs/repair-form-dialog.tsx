@@ -603,15 +603,15 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
   const handleTogglePartPromo = (productId: string) => form.setValue('reservedParts', reservedParts.map(p => p.productId === productId ? { ...p, isPromo: !p.isPromo } : p));
 
   const finishOrAddAnother = async (savedJob: RepairJob, values: z.infer<typeof formSchema>, isOfflineMode: boolean) => {
-    let published = true;
     if (firestore && user) {
-      published = await syncPublicRepairTracking({
+      const syncResult = await syncPublicRepairTracking({
         firestore,
         ownerUid: user.uid,
         profile,
         repairJob: savedJob,
       });
-      if (!published && !isOfflineMode) {
+      if (!syncResult.ok && !isOfflineMode) {
+        console.warn("[repair-form] Seguimiento público pendiente:", syncResult);
         toast({
           variant: 'destructive',
           title: 'Seguimiento no publicado',

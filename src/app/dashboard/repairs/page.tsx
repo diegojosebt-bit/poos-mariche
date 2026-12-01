@@ -488,6 +488,13 @@ function RepairsContent() {
                         onEditRepair: (job: RepairJob) => {
                             setEditingJob(job);
                             setIsEditDialogOpen(true);
+                        },
+                        onRepairUpdated: (updated: RepairJob) => {
+                            setFolioHit((previous) => (
+                                previous && previous.id === updated.id
+                                    ? ({ ...previous, ...updated } as WithId<RepairJob>)
+                                    : previous
+                            ));
                         }
                     }}
                 >

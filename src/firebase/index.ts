@@ -34,6 +34,7 @@ export function getSdks(firebaseApp: FirebaseApp) {
   if (typeof window !== 'undefined') {
     try {
       firestore = initializeFirestore(firebaseApp, {
+        ignoreUndefinedProperties: true,
         localCache: persistentLocalCache({
           tabManager: persistentMultipleTabManager()
         })

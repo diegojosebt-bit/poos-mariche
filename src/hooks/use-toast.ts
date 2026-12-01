@@ -9,7 +9,7 @@ import type {
 } from "@/components/ui/toast"
 
 const TOAST_LIMIT = 1
-const TOAST_AUTO_DISMISS_MS = 1000
+const TOAST_AUTO_DISMISS_MS = 3500
 const TOAST_REMOVE_DELAY = 300
 
 type ToasterToast = ToastProps & {
@@ -185,7 +185,7 @@ function toast({ ...props }: Toast) {
     },
   })
 
-  // Cierre garantizado a 1 segundo aunque Radix pause su timer (al imprimir, perder foco o tocar en móvil).
+  // Cierre garantizado a 3.5 segundos aunque Radix pause su timer (al imprimir, perder foco o tocar en móvil).
   const autoTimer = setTimeout(() => {
     toastAutoDismissTimeouts.delete(id)
     dismiss()

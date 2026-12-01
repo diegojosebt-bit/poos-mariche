@@ -48,8 +48,82 @@ import { buildWhatsAppUrl, normalizeWhatsAppPhone } from "@/lib/phone"
 import {
   buildRepairTrackingUrl,
   removePublicRepairTracking,
+  stripUndefined,
   syncPublicRepairTracking,
 } from "@/lib/repair-tracking"
+
+type RepairTableMeta = {
+  onRepairUpdated?: (repairJob: RepairJob) => void;
+};
+
+function sanitizeReservedParts(value: unknown): ReservedPart[] {
+  if (!Array.isArray(value)) return [];
+
+  return value.flatMap((rawPart) => {
+    if (!rawPart || typeof rawPart !== "object") return [];
+
+    const part = rawPart as Partial<ReservedPart>;
+    const quantity = Number(part.quantity);
+    const productId = typeof part.productId === "string" ? part.productId.trim() : "";
+    const isManual = part.isManual === true;
+
+    if (!Number.isFinite(quantity) || quantity <= 0) return [];
+    if (!isManual && !productId) return [];
+
+    const cleaned = stripUndefined(part as Record<string, unknown>) as Partial<ReservedPart>;
+    const costPrice = Number(cleaned.costPrice);
+
+    const sanitized: ReservedPart = {
+      productId,
+      productName: typeof cleaned.productName === "string" && cleaned.productName.trim()
+        ? cleaned.productName
+        : "Repuesto",
+      quantity,
+      costPrice: Number.isFinite(costPrice) ? costPrice : 0,
+    };
+
+    if (cleaned.isPromo !== undefined) sanitized.isPromo = Boolean(cleaned.isPromo);
+    if (cleaned.isWarranty !== undefined) sanitized.isWarranty = Boolean(cleaned.isWarranty);
+    if (cleaned.isManual !== undefined) sanitized.isManual = Boolean(cleaned.isManual);
+
+    const manualPrice = Number(cleaned.manualPrice);
+    if (cleaned.manualPrice !== undefined && Number.isFinite(manualPrice)) {
+      sanitized.manualPrice = manualPrice;
+    }
+
+    const manualPriceOffer = Number(cleaned.manualPriceOffer);
+    if (cleaned.manualPriceOffer !== undefined && Number.isFinite(manualPriceOffer)) {
+      sanitized.manualPriceOffer = manualPriceOffer;
+    }
+
+    return [sanitized];
+  });
+}
+
+function getStatusErrorMessage(error: any): string {
+  if (error?.code === "unavailable" || error?.code === "deadline-exceeded") {
+    return "Sin conexión estable: no se pudo guardar el cambio. Intenta de nuevo.";
+  }
+
+  return error?.message || "No se pudo cambiar el estado";
+}
+
+function logStatusError(
+  context: string,
+  error: any,
+  repairJob: RepairJob,
+  newStatus?: RepairStatus,
+) {
+  console.error(`[repair-status] ${context}`, {
+    code: error?.code,
+    message: error?.message,
+    name: error?.name,
+    jobId: repairJob.id,
+    newStatus,
+    currentStatus: repairJob.status,
+    online: typeof navigator !== "undefined" ? navigator.onLine : null,
+  });
+}
 
 const repairStatuses: RepairStatus[] = ['Pendiente', 'En reparación', 'Pagado', 'Listo', 'Completado', 'Garantía'];
 
@@ -204,6 +278,7 @@ export const ActionsCell = ({
     const [deleteReason, setDeleteReason] = useState("");
     const [isDeliverDialogOpen, setIsDeliverDialogOpen] = useState(false);
     const [isDelivering, setIsDelivering] = useState(false);
+    const [isUpdating, setIsUpdating] = useState(false);
     const { bcvRate, parallelRate } = useCurrency();
 
     const estimatedCost = Number(repairJob.estimatedCost || 0);
@@ -346,71 +421,127 @@ export const ActionsCell = ({
     };
 
     const handleMarkInRepair = async () => {
-        if (!firestore || !user || !repairJob.id) return;
+        if (!firestore || !user || !repairJob.id || isUpdating) return;
         if (!ensureOnline(toast, 'Marcar equipo en reparación')) return;
+
+        setIsUpdating(true);
         try {
-            await runTransaction(firestore, async (transaction) => {
+            const updated = await runTransaction(firestore, async (transaction) => {
                 const jobRef = doc(firestore, 'users', user.uid, 'repair_jobs', repairJob.id!);
                 const jobSnap = await transaction.get(jobRef);
-                if (!jobSnap.exists()) return;
+                if (!jobSnap.exists()) return false;
                 transaction.update(jobRef, { status: 'En reparación' });
+                return true;
             });
+
+            if (!updated) {
+                toast({
+                    variant: "destructive",
+                    title: "La reparación ya no existe",
+                    description: "No se encontró el documento para actualizar el estado.",
+                });
+                return;
+            }
 
             const update = { status: 'En reparación' as RepairStatus };
             updateCachedItem(repairJob.id, update);
             queryCache.patchItem(user.uid, 'repair_jobs', repairJob.id, update);
-            const published = await syncPublicRepairTracking({
+            (table.options.meta as RepairTableMeta | undefined)?.onRepairUpdated?.({
+                ...repairJob,
+                ...update,
+            });
+
+            const syncResult = await syncPublicRepairTracking({
                 firestore,
                 ownerUid: user.uid,
                 profile,
                 repairJob: { ...repairJob, status: 'En reparación' },
             });
+
+            if (!syncResult.ok) {
+                console.warn("[repair-status] Seguimiento pendiente:", syncResult);
+            }
+
             toast({
                 title: "Equipo en Reparación",
-                description: published
+                description: syncResult.ok
                     ? "El cliente ya puede ver que el equipo está en reparación."
-                    : "El estado cambió, pero el seguimiento público no se pudo publicar.",
-                variant: published ? "default" : "destructive",
+                    : "El estado se guardó. El enlace público quedó pendiente de sincronizar.",
             });
         } catch (error: any) {
-            toast({ variant: "destructive", title: "Error", description: error.message });
+            logStatusError("No se pudo marcar en reparación", error, repairJob, 'En reparación');
+            toast({
+                variant: "destructive",
+                title: "No se pudo cambiar el estado",
+                description: getStatusErrorMessage(error),
+            });
+        } finally {
+            setIsUpdating(false);
         }
     };
 
     const handleMarkReady = async () => {
-        if (!firestore || !user || !repairJob.id) return;
+        if (!firestore || !user || !repairJob.id || isUpdating) return;
         if (!ensureOnline(toast, 'Marcar equipo listo')) return;
+
+        setIsUpdating(true);
         try {
-            await runTransaction(firestore, async (transaction) => {
+            const updated = await runTransaction(firestore, async (transaction) => {
                 const jobRef = doc(firestore, 'users', user.uid, 'repair_jobs', repairJob.id!);
                 const jobSnap = await transaction.get(jobRef);
-                if (!jobSnap.exists()) return;
+                if (!jobSnap.exists()) return false;
                 transaction.update(jobRef, { status: 'Listo' });
+                return true;
             });
+
+            if (!updated) {
+                toast({
+                    variant: "destructive",
+                    title: "La reparación ya no existe",
+                    description: "No se encontró el documento para actualizar el estado.",
+                });
+                return;
+            }
 
             const update = { status: 'Listo' as RepairStatus };
             updateCachedItem(repairJob.id, update);
             queryCache.patchItem(user.uid, 'repair_jobs', repairJob.id, update);
-            const published = await syncPublicRepairTracking({
+            (table.options.meta as RepairTableMeta | undefined)?.onRepairUpdated?.({
+                ...repairJob,
+                ...update,
+            });
+
+            const syncResult = await syncPublicRepairTracking({
                 firestore,
                 ownerUid: user.uid,
                 profile,
                 repairJob: { ...repairJob, status: 'Listo' },
             });
+
+            if (!syncResult.ok) {
+                console.warn("[repair-status] Seguimiento pendiente:", syncResult);
+            }
+
             toast({
                 title: "Equipo Marcado como Listo",
-                description: published
+                description: syncResult.ok
                     ? "El cliente ya puede pasar a retirarlo."
-                    : "El estado cambió, pero el seguimiento público no se pudo publicar.",
-                variant: published ? "default" : "destructive",
+                    : "El estado se guardó. El enlace público quedó pendiente de sincronizar.",
             });
         } catch (error: any) {
-            toast({ variant: "destructive", title: "Error", description: error.message });
+            logStatusError("No se pudo marcar listo", error, repairJob, 'Listo');
+            toast({
+                variant: "destructive",
+                title: "No se pudo cambiar el estado",
+                description: getStatusErrorMessage(error),
+            });
+        } finally {
+            setIsUpdating(false);
         }
     };
 
     const handleDeliverConfirm = async () => {
-        if (!firestore || !user || !repairJob.id || isDelivering) return;
+        if (!firestore || !user || !repairJob.id || isDelivering || isUpdating) return;
         if (hasPendingDebt) {
             toast({
                 variant: "destructive",
@@ -426,10 +557,10 @@ export const ActionsCell = ({
             return;
         }
         try {
-            await runTransaction(firestore, async (transaction) => {
+            const committedUpdate = await runTransaction(firestore, async (transaction) => {
                 const jobRef = doc(firestore, 'users', user.uid, 'repair_jobs', repairJob.id!);
                 const jobSnap = await transaction.get(jobRef);
-                if (!jobSnap.exists()) return;
+                if (!jobSnap.exists()) return null;
                 const jobData = jobSnap.data() as RepairJob;
 
                 const jobRemaining = Math.max(0, Number(jobData.estimatedCost || 0) - Number(jobData.amountPaid || 0));
@@ -437,8 +568,8 @@ export const ActionsCell = ({
                     throw new Error(`Entrega bloqueada: Saldo deudor pendiente de $${jobRemaining.toFixed(2)}.`);
                 }
 
-                const reservedParts = jobData.reservedParts || [];
-                const currentConsumed = jobData.consumedParts || [];
+                const reservedParts = sanitizeReservedParts(jobData.reservedParts);
+                const currentConsumed = sanitizeReservedParts(jobData.consumedParts);
 
                 for (const part of reservedParts) {
                     if (part.isManual) continue;
@@ -463,28 +594,51 @@ export const ActionsCell = ({
                     reservedParts: []
                 };
 
-                updateCachedItem(repairJob.id!, updateData);
-                queryCache.patchItem(user.uid, 'repair_jobs', repairJob.id!, updateData);
                 transaction.update(jobRef, updateData);
+                return updateData;
             });
 
-            const published = await syncPublicRepairTracking({
+            if (!committedUpdate) {
+                toast({
+                    variant: "destructive",
+                    title: "La reparación ya no existe",
+                    description: "No se encontró el documento para entregar la orden.",
+                });
+                return;
+            }
+
+            updateCachedItem(repairJob.id, committedUpdate);
+            queryCache.patchItem(user.uid, 'repair_jobs', repairJob.id, committedUpdate);
+            (table.options.meta as RepairTableMeta | undefined)?.onRepairUpdated?.({
+                ...repairJob,
+                ...committedUpdate,
+            });
+
+            const syncResult = await syncPublicRepairTracking({
                 firestore,
                 ownerUid: user.uid,
                 profile,
-                repairJob: { ...repairJob, status: 'Completado' },
+                repairJob: { ...repairJob, ...committedUpdate },
             });
+
+            if (!syncResult.ok) {
+                console.warn("[repair-status] Seguimiento pendiente:", syncResult);
+            }
 
             toast({
                 title: "Equipo Entregado con Éxito",
-                description: published
+                description: syncResult.ok
                     ? "Se ha finalizado la orden y activado la garantía."
-                    : "Se entregó la orden, pero el seguimiento público no se pudo actualizar.",
-                variant: published ? "default" : "destructive",
+                    : "La orden quedó entregada. El enlace público quedó pendiente de sincronizar.",
             });
             setIsDeliverDialogOpen(false);
         } catch (error: any) {
-            toast({ variant: "destructive", title: "Error al entregar", description: error.message });
+            logStatusError("No se pudo entregar la reparación", error, repairJob, 'Completado');
+            toast({
+                variant: "destructive",
+                title: "No se pudo entregar la reparación",
+                description: getStatusErrorMessage(error),
+            });
         } finally {
             setIsDelivering(false);
         }
@@ -676,6 +830,7 @@ export const ActionsCell = ({
                                     repairJob.status !== 'Garantía' && (
                                         <DropdownMenuItem
                                             onSelect={() => handlePay()}
+                                            disabled={isUpdating || isDelivering}
                                             className="text-amber-600 font-bold bg-amber-50/50"
                                             title="Cobra el saldo pendiente del cliente"
                                         >
@@ -688,6 +843,7 @@ export const ActionsCell = ({
                                     repairJob.status !== 'Garantía' && (
                                         <DropdownMenuItem
                                             onSelect={() => setIsDeliverDialogOpen(true)}
+                                            disabled={isUpdating || isDelivering}
                                             className="text-blue-700 font-bold bg-blue-50/60"
                                         >
                                             <PackageCheck className="mr-2 h-4 w-4 text-blue-600" />
@@ -700,6 +856,7 @@ export const ActionsCell = ({
                                 {repairJob.status === 'Listo' ? (
                                     <DropdownMenuItem
                                         onSelect={() => setIsDeliverDialogOpen(true)}
+                                        disabled={isUpdating || isDelivering}
                                         className="text-emerald-700 font-bold bg-emerald-50/60"
                                     >
                                         <PackageCheck className="mr-2 h-4 w-4 text-emerald-600" />
@@ -708,6 +865,7 @@ export const ActionsCell = ({
                                 ) : repairJob.status === 'Pendiente' ? (
                                     <DropdownMenuItem
                                         onSelect={() => void handleMarkInRepair()}
+                                        disabled={isUpdating}
                                         className="text-blue-700 font-bold bg-blue-50/60"
                                     >
                                         <Wrench className="mr-2 h-4 w-4 text-blue-600" />
@@ -716,6 +874,7 @@ export const ActionsCell = ({
                                 ) : (repairJob.status === 'En reparación' || repairJob.status === 'Pagado') ? (
                                     <DropdownMenuItem
                                         onSelect={() => void handleMarkReady()}
+                                        disabled={isUpdating}
                                         className="text-blue-700 font-bold bg-blue-50/60"
                                     >
                                         <CheckCircle className="mr-2 h-4 w-4 text-blue-600" />
@@ -728,6 +887,7 @@ export const ActionsCell = ({
                                     repairJob.status !== 'Garantía' && (
                                         <DropdownMenuItem
                                             onSelect={() => handlePay()}
+                                            disabled={isUpdating || isDelivering}
                                             className="text-amber-600 font-bold bg-amber-50/50"
                                             title="Cobra el saldo pendiente del cliente"
                                         >
@@ -888,10 +1048,10 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
             return;
         }
         try {
-            await runTransaction(firestore, async (transaction) => {
+            const committedUpdate = await runTransaction(firestore, async (transaction) => {
                 const jobRef = doc(firestore, 'users', user.uid, 'repair_jobs', repairJob.id!);
                 const jobSnap = await transaction.get(jobRef);
-                if (!jobSnap.exists()) return;
+                if (!jobSnap.exists()) return null;
                 const jobData = jobSnap.data() as RepairJob;
 
                 // Verificación atómica en base de datos: sólo "Completado"
@@ -905,8 +1065,8 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
                     }
                 }
 
-                const reservedParts = jobData.reservedParts || [];
-                const currentConsumed = jobData.consumedParts || [];
+                const reservedParts = sanitizeReservedParts(jobData.reservedParts);
+                const currentConsumed = sanitizeReservedParts(jobData.consumedParts);
 
                 const productSnapshots = new Map<string, DocumentSnapshot>();
                 if (newStatus === 'Completado') {
@@ -917,7 +1077,7 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
                     }
                 }
 
-                let updateData: Partial<RepairJob> = { status: newStatus };
+                const updateData: Partial<RepairJob> = { status: newStatus };
 
                 if (newStatus === 'Completado') {
                     for (const part of reservedParts) {
@@ -940,19 +1100,36 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
                     updateData.reservedParts = [];
                 }
 
-                // ACTUALIZACIÓN GLOBAL INSTANTÁNEA (0ms)
-                updateCachedItem(repairJob.id!, updateData);
-                queryCache.patchItem(user.uid, 'repair_jobs', repairJob.id!, updateData);
-
                 transaction.update(jobRef, updateData);
+                return updateData;
             });
 
-            const published = await syncPublicRepairTracking({
+            if (!committedUpdate) {
+                toast({
+                    variant: "destructive",
+                    title: "La reparación ya no existe",
+                    description: "No se encontró el documento para actualizar el estado.",
+                });
+                return;
+            }
+
+            updateCachedItem(repairJob.id!, committedUpdate);
+            queryCache.patchItem(user.uid, 'repair_jobs', repairJob.id!, committedUpdate);
+            (table.options.meta as RepairTableMeta | undefined)?.onRepairUpdated?.({
+                ...repairJob,
+                ...committedUpdate,
+            });
+
+            const syncResult = await syncPublicRepairTracking({
                 firestore,
                 ownerUid: user.uid,
                 profile,
-                repairJob: { ...repairJob, status: newStatus },
+                repairJob: { ...repairJob, ...committedUpdate },
             });
+
+            if (!syncResult.ok) {
+                console.warn("[repair-status] Seguimiento pendiente:", syncResult);
+            }
 
             toast({
                 title:
@@ -963,13 +1140,17 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
                             : newStatus === 'En reparación'
                                 ? 'Equipo en Reparación'
                                 : 'Estado Actualizado',
-                description: published
+                description: syncResult.ok
                     ? undefined
-                    : 'El estado cambió, pero el seguimiento público no se pudo publicar.',
-                variant: published ? 'default' : 'destructive',
+                    : 'El estado se guardó. El enlace público quedó pendiente de sincronizar.',
             });
         } catch (e: any) {
-            toast({ variant: "destructive", title: "Error", description: e.message });
+            logStatusError("No se pudo actualizar el estado", e, repairJob, newStatus);
+            toast({
+                variant: "destructive",
+                title: "No se pudo cambiar el estado",
+                description: getStatusErrorMessage(e),
+            });
         } finally {
             setIsUpdating(false);
         }

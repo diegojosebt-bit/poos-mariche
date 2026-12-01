@@ -1172,7 +1172,7 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
         }
 
         if (repairJobId && repairUpdateForCache && activeRepairJob && firestore && user) {
-            const published = await syncPublicRepairTracking({
+            const syncResult = await syncPublicRepairTracking({
                 firestore,
                 ownerUid: user.uid,
                 profile,
@@ -1181,7 +1181,8 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
                     ...repairUpdateForCache,
                 } as RepairJob,
             });
-            if (!published) {
+            if (!syncResult.ok) {
+                console.warn("[POS] Seguimiento público pendiente:", syncResult);
                 toast({
                     title: "Seguimiento pendiente",
                     description: "El pago se guardó, pero la ficha pública se actualizará al reconectar.",

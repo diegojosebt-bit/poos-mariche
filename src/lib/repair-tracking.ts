@@ -8,6 +8,22 @@ import { normalizeWhatsAppPhone } from "./phone";
 
 export const PUBLIC_REPAIR_TRACKING_COLLECTION = "public_repair_tracking";
 
+export type SyncPublicRepairTrackingResult = {
+  ok: boolean;
+  code?: string;
+  message?: string;
+};
+
+export function stripUndefined<T extends Record<string, unknown>>(obj: T): Partial<T> {
+  const cleaned: Partial<T> = {};
+  for (const [key, value] of Object.entries(obj)) {
+    if (value !== undefined) {
+      (cleaned as Record<string, unknown>)[key] = value;
+    }
+  }
+  return cleaned;
+}
+
 export const REPAIR_STATUSES: RepairStatus[] = [
   "Pendiente",
   "En reparación",
@@ -156,28 +172,54 @@ export async function syncPublicRepairTracking(args: {
   repairJob: RepairJob;
   now?: string;
   requireOnline?: boolean;
-}): Promise<boolean> {
+}): Promise<SyncPublicRepairTrackingResult> {
   try {
     if (
       args.requireOnline &&
       typeof navigator !== "undefined" &&
       !navigator.onLine
     ) {
-      return false;
+      return {
+        ok: false,
+        code: "unavailable",
+        message: "Sin conexión a internet.",
+      };
     }
 
     const payload = buildPublicRepairTracking(args);
-    if (!payload) return false;
+    if (!payload) {
+      return {
+        ok: false,
+        code: "invalid-argument",
+        message: "La reparación no tiene un código de seguimiento válido.",
+      };
+    }
+
+    const cleanPayload = stripUndefined(
+      payload as unknown as Record<string, unknown>
+    ) as Partial<PublicRepairTracking>;
 
     await setDoc(
       doc(args.firestore, PUBLIC_REPAIR_TRACKING_COLLECTION, payload.code),
-      payload,
+      cleanPayload,
       { merge: true }
     );
-    return true;
-  } catch (error) {
-    console.warn("[RepairTracking] No se pudo sincronizar la ficha pública:", error);
-    return false;
+    return { ok: true };
+  } catch (error: any) {
+    const code = typeof error?.code === "string" ? error.code : "unknown";
+    const message =
+      typeof error?.message === "string"
+        ? error.message
+        : "No se pudo sincronizar la ficha pública.";
+
+    console.warn("[RepairTracking] No se pudo sincronizar la ficha pública:", {
+      code,
+      message,
+      codeRepair: args.repairJob.id,
+      ownerUid: args.ownerUid,
+    });
+
+    return { ok: false, code, message };
   }
 }
 

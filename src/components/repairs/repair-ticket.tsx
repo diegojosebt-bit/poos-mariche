@@ -363,14 +363,17 @@ async function publishTrackingBeforePrint(props: RepairTicketProps): Promise<boo
     if (!props.firestore || !ownerUid) return false;
 
     for (let attempt = 0; attempt < 3; attempt += 1) {
-        const published = await syncPublicRepairTracking({
+        const syncResult = await syncPublicRepairTracking({
             firestore: props.firestore,
             ownerUid,
             profile: props.profile,
             repairJob: props.repairJob,
             requireOnline: true,
         });
-        if (published) return true;
+        if (syncResult.ok) return true;
+        if (!syncResult.ok) {
+            console.warn("[RepairTicket] Seguimiento pendiente:", syncResult);
+        }
         if (attempt < 2) {
             await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
         }
