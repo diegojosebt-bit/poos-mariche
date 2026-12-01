@@ -37,6 +37,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { useDashboardStore } from "@/contexts/dashboard-context";
 import { enqueueOfflineOperation } from "@/lib/offline-sync-manager";
 import { SmoothCollapse } from "@/components/ui/smooth-collapse";
+import { syncPublicRepairTracking } from "@/lib/repair-tracking";
 
 const SALE_ID_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
@@ -888,12 +889,19 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
             const newEstimatedCost = activeRepairJob.estimatedCost - additionalDiscountToApply;
             const newPaidTotal = (activeRepairJob.amountPaid || 0) + paidToRepair;
             const isFullyPaid = newPaidTotal >= (newEstimatedCost - 0.01);
+            const nextRepairStatus =
+                isFullyPaid &&
+                activeRepairJob.status !== 'Listo' &&
+                activeRepairJob.status !== 'Completado' &&
+                activeRepairJob.status !== 'Garantía'
+                    ? 'Pagado'
+                    : activeRepairJob.status;
 
             repairUpdateForCache = { 
                 estimatedCost: Number(newEstimatedCost.toFixed(2)),
                 amountPaid: Number(newPaidTotal.toFixed(2)), 
                 isPaid: isFullyPaid,
-                status: isFullyPaid ? 'Pagado' : activeRepairJob.status,
+                status: nextRepairStatus,
                 partsConsumed: true,
                 consumedParts: [...(activeRepairJob.consumedParts || []), ...(activeRepairJob.reservedParts || [])],
                 reservedParts: []
@@ -1159,6 +1167,18 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
                     description: "Se guardó en memoria y se sincronizará automáticamente al regresar el internet." 
                 });
             }
+        }
+
+        if (repairJobId && repairUpdateForCache && activeRepairJob && firestore && user) {
+            void syncPublicRepairTracking({
+                firestore,
+                ownerUid: user.uid,
+                profile,
+                repairJob: {
+                    ...activeRepairJob,
+                    ...repairUpdateForCache,
+                } as RepairJob,
+            });
         }
 
         if (onCheckoutSuccess) {

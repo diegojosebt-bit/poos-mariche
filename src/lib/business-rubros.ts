@@ -41,7 +41,7 @@ export const BUSINESS_RUBROS: readonly BusinessRubro[] = [
     id: "retail_general",
     label: "Comercio General / Otro Negocio",
     enableRepairs: false,
-    mode: "Modo Retail: Gestión ágil de ventas, inventario y fiados. Puedes activar Reparaciones luego en Configuración.",
+    mode: "Modo Retail: Gestión ágil de ventas, inventario y fiados. El administrador puede activar Reparaciones posteriormente.",
   },
 ] as const;
 

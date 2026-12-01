@@ -22,6 +22,7 @@ import { saleStatsWrites } from '@/lib/firestore/rollups';
 import { queryCache, type WithId } from '@/lib/firestore/query-cache';
 import { invalidateStatsRange } from '@/lib/firestore/stats-range';
 import { ensureOnline } from '@/lib/offline-guard';
+import { syncPublicRepairTracking } from '@/lib/repair-tracking';
 import { OWNER_OPERATOR_ID } from '@/lib/cashiers';
 import { Badge } from "../ui/badge";
 import { Textarea } from "../ui/textarea";
@@ -112,6 +113,7 @@ const RefundButton = ({ sale }: { sale: Sale }) => {
             reservedStock: number;
         }> = [];
         let refundedRepairId: string | null = null;
+        let refundedRepairSnapshot: RepairJob | null = null;
         let refundSaleForCache: Sale | null = null;
         setIsProcessing(true);
         try {
@@ -190,6 +192,13 @@ const RefundButton = ({ sale }: { sale: Sale }) => {
 
                 if (repairJobSnap?.exists() && repairJobData) {
                     refundedRepairId = repairJobSnap.ref.id;
+                    refundedRepairSnapshot = {
+                        ...repairJobData,
+                        status: 'Pendiente',
+                        isPaid: false,
+                        amountPaid: 0,
+                        partsConsumed: false,
+                    };
                     transaction.update(repairJobSnap.ref, { 
                         status: 'Pendiente', 
                         isPaid: false, 
@@ -324,6 +333,14 @@ const RefundButton = ({ sale }: { sale: Sale }) => {
                 };
                 updateCachedItem(refundedRepairId, repairPatch);
                 queryCache.patchItem(user.uid, 'repair_jobs', refundedRepairId, repairPatch);
+                if (refundedRepairSnapshot && firestore && user) {
+                    void syncPublicRepairTracking({
+                        firestore,
+                        ownerUid: user.uid,
+                        profile,
+                        repairJob: refundedRepairSnapshot,
+                    });
+                }
             }
 
             // Añadir el movimiento negativo a la lista/cierre sin recargar.

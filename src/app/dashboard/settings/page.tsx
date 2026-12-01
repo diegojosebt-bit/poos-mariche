@@ -67,7 +67,6 @@ const settingsSchema = z.object({
 const profileSchema = z.object({
     businessName: z.string().min(2, "Mínimo 2 caracteres"),
     businessType: z.string().default("retail_general"),
-    enableRepairs: z.boolean().default(true),
     businessAddress: z.string().optional(),
     businessRIF: z.string().optional(),
     businessPhone: z.string().optional(),
@@ -75,6 +74,7 @@ const profileSchema = z.object({
     showRateOnReceipt: z.boolean().default(true),
     showTermsOnReceipt: z.boolean().default(true),
     showTicketLogo: z.boolean().default(false),
+    showRepairQr: z.boolean().default(true),
     ticketLogoUrl: z.string().optional(),
     printLeftMargin: z.coerce.number().min(0).max(10).default(0),
     repairWarrantyPolicy: z.string().optional(),
@@ -216,7 +216,6 @@ function SettingsContent() {
         defaultValues: {
             businessName: "",
             businessType: "retail_general",
-            enableRepairs: true,
             businessAddress: "",
             businessRIF: "",
             businessPhone: "",
@@ -224,6 +223,7 @@ function SettingsContent() {
             showRateOnReceipt: true,
             showTermsOnReceipt: true,
             showTicketLogo: false,
+            showRepairQr: true,
             ticketLogoUrl: "",
             printLeftMargin: 0,
             repairWarrantyPolicy: "",
@@ -254,7 +254,6 @@ function SettingsContent() {
             profileForm.reset({
                 businessName: (profile.businessName || "").toUpperCase(),
                 businessType: getBusinessRubro(profile.businessType).id,
-                enableRepairs: profile.enableRepairs !== false,
                 businessAddress: (profile.businessAddress || "").toUpperCase(),
                 businessRIF: (profile.businessRIF || "").toUpperCase(),
                 businessPhone: (profile.businessPhone || "").toUpperCase(),
@@ -262,6 +261,7 @@ function SettingsContent() {
                 showRateOnReceipt: profile.showRateOnReceipt !== false,
                 showTermsOnReceipt: profile.showTermsOnReceipt !== false,
                 showTicketLogo: profile.showTicketLogo || false,
+                showRepairQr: profile.showRepairQr !== false,
                 ticketLogoUrl: profile.ticketLogoUrl || "",
                 printLeftMargin: profile.printLeftMargin || 0,
                 repairWarrantyPolicy: profile.repairWarrantyPolicy || "4 días por el servicio realizado.",
@@ -488,10 +488,6 @@ function SettingsContent() {
                                                             onChange={(event) => {
                                                                 const rubro = getBusinessRubro(event.target.value);
                                                                 field.onChange(rubro.id);
-                                                                profileForm.setValue("enableRepairs", rubro.enableRepairs, {
-                                                                    shouldDirty: true,
-                                                                    shouldValidate: true,
-                                                                });
                                                             }}
                                                             className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-base font-medium text-slate-900 transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 sm:text-xs"
                                                         >
@@ -579,34 +575,6 @@ function SettingsContent() {
                                                             className="h-9 rounded-lg border-slate-200 bg-white text-base sm:text-xs font-medium uppercase text-slate-900"
                                                         />
                                                     </FormControl>
-                                                </FormItem>
-                                            )}
-                                        />
-                                        <FormField
-                                            control={profileForm.control}
-                                            name="enableRepairs"
-                                            render={({ field }) => (
-                                                <FormItem className="sm:col-span-2">
-                                                    <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
-                                                        <div className="min-w-0 space-y-0.5">
-                                                            <div className="flex items-center gap-1.5">
-                                                                <Wrench className="h-3.5 w-3.5 shrink-0 text-blue-600" />
-                                                                <FormLabel className="text-[11px] font-medium text-slate-700">
-                                                                    Habilitar módulo de Reparaciones
-                                                                </FormLabel>
-                                                            </div>
-                                                            <p className="text-[10px] leading-relaxed text-slate-500">
-                                                                Muestra u oculta Reparaciones en el menú del dashboard.
-                                                            </p>
-                                                        </div>
-                                                        <FormControl>
-                                                            <Switch
-                                                                checked={field.value !== false}
-                                                                onCheckedChange={field.onChange}
-                                                                aria-label="Habilitar módulo de Reparaciones"
-                                                            />
-                                                        </FormControl>
-                                                    </div>
                                                 </FormItem>
                                             )}
                                         />
@@ -911,6 +879,30 @@ function SettingsContent() {
                                                 </div>
                                             )}
                                         />
+
+                                        {profile && profile.enableRepairs !== false && (
+                                            <FormField
+                                                control={profileForm.control}
+                                                name="showRepairQr"
+                                                render={({ field }) => (
+                                                    <div className="flex items-center justify-between gap-3 border-t border-slate-200/70 pt-2.5">
+                                                        <div className="space-y-0.5">
+                                                            <Label className="text-xs font-medium text-slate-800">
+                                                                Mostrar código QR de seguimiento en tickets
+                                                            </Label>
+                                                            <p className="text-[10px] text-slate-500">
+                                                                Permite al cliente escanear el ticket para ver el estado de su reparación.
+                                                            </p>
+                                                        </div>
+                                                        <Switch
+                                                            checked={field.value !== false}
+                                                            onCheckedChange={field.onChange}
+                                                            aria-label="Mostrar código QR de seguimiento en tickets"
+                                                        />
+                                                    </div>
+                                                )}
+                                            />
+                                        )}
                                     </div>
 
                                     {/* Switches de preferencias del ticket */}

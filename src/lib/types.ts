@@ -53,7 +53,7 @@ export type ReservedPart = {
   manualPriceOffer?: number; 
 }
 
-export type RepairStatus = 'Pendiente' | 'Pagado' | 'Completado' | 'Garantía';
+export type RepairStatus = 'Pendiente' | 'Pagado' | 'Listo' | 'Completado' | 'Garantía';
 
 export type RepairJob = {
   id?: string;
@@ -423,6 +423,8 @@ export type UserProfile = {
   showRateOnReceipt?: boolean;
   showTermsOnReceipt?: boolean;
   showTicketLogo?: boolean;
+  /** Muestra el QR de seguimiento público en los tickets de reparación. */
+  showRepairQr?: boolean;
   ticketLogoUrl?: string;
   printLeftMargin?: number;
   licenseStatus: 'active' | 'expired' | 'trial' | 'pending';

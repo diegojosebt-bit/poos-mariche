@@ -40,6 +40,7 @@ import { useFeatureFlag } from '@/lib/features';
 import { normalizeText } from '@/lib/search-index';
 import { doc, runTransaction, type DocumentSnapshot, collection, query, orderBy, limit, increment, getDoc, where, getDocs, getDocsFromCache } from "firebase/firestore";
 import { handlePrintBatchCustomerTicket } from "./repair-ticket";
+import { syncPublicRepairTracking } from "@/lib/repair-tracking";
 import { User, Smartphone, Package, Search, Plus, Trash2, Loader2, DollarSign, Calculator, UserCheck, Hammer, TicketPercent, Landmark, X, Minimize2, Wrench } from "lucide-react";
 import { format, addDays } from "date-fns";
 import { es } from "date-fns/locale";
@@ -61,7 +62,7 @@ const formSchema = z.object({
   deviceMake: z.string().min(2, "Marca obligatoria"),
   deviceModel: z.string().min(1, "Modelo obligatorio"),
   reportedIssue: z.string().min(5, "Detalla la falla del equipo"),
-  status: z.enum(['Pendiente', 'Pagado', 'Completado', 'Garantía']),
+  status: z.enum(['Pendiente', 'Pagado', 'Listo', 'Completado', 'Garantía']),
   notes: z.string().default(""),
   reservedParts: z.array(z.any()).default([]),
   isPromo: z.boolean().default(false),
@@ -590,6 +591,14 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
   const handleTogglePartPromo = (productId: string) => form.setValue('reservedParts', reservedParts.map(p => p.productId === productId ? { ...p, isPromo: !p.isPromo } : p));
 
   const finishOrAddAnother = (savedJob: RepairJob, values: z.infer<typeof formSchema>, isOfflineMode: boolean) => {
+    if (firestore && user) {
+      void syncPublicRepairTracking({
+        firestore,
+        ownerUid: user.uid,
+        profile,
+        repairJob: savedJob,
+      });
+    }
     onSaved?.(savedJob);
 
     if (addAnotherRef.current && !repairJob) {
@@ -632,7 +641,7 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
     });
     if (!repairJob) {
       handlePrintBatchCustomerTicket(
-        { repairJobs: batchToPrint, businessName: profile?.businessName, profile, bcvRate, parallelRate },
+        { repairJobs: batchToPrint, businessName: profile?.businessName, profile, bcvRate, parallelRate, firestore: firestore || undefined, ownerUid: user?.uid },
         () => {}
       );
     }
@@ -643,7 +652,7 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
   const handleCloseWithPendingPrint = () => {
     if (sessionJobs.length > 0 && !repairJob) {
       handlePrintBatchCustomerTicket(
-        { repairJobs: sessionJobs, businessName: profile?.businessName, profile, bcvRate, parallelRate },
+        { repairJobs: sessionJobs, businessName: profile?.businessName, profile, bcvRate, parallelRate, firestore: firestore || undefined, ownerUid: user?.uid },
         () => {}
       );
       toast({

@@ -3,6 +3,7 @@
 import type { RepairJob, Sale, UserProfile, Payment } from './types';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { buildRepairTrackingUrl } from './repair-tracking';
 
 export const PRINTER_CONFIG_STORAGE_KEY = 'mm_printer_config';
 
@@ -60,6 +61,10 @@ export interface EscPosTicketPayload {
   sections: EscPosTicketSection[];
   totals?: EscPosTicketRow[];
   footerLines?: string[];
+  /** URL del seguimiento público; si existe, se imprime como QR nativo ESC/POS. */
+  qrUrl?: string;
+  /** Texto breve bajo el QR (la referencia de la orden ya viaja en el ticket). */
+  qrCaption?: string;
   /** Permite concatenar sub-tickets con línea de corte entre sí (ej. Cliente + Interno + Etiqueta). */
   extraTickets?: Omit<EscPosTicketPayload, 'extraTickets'>[];
 }
@@ -392,8 +397,7 @@ export class EscPosBuilder {
     return this;
   }
 
-  /**
-   * GS v 0 — Impresión de imagen raster monocromática 1-bit.
+  /** GS v 0 — Impresión de imagen raster monocromática 1-bit.
    * `widthPx` debe ser múltiplo de 8.
    */
   rasterBitmap(widthPx: number, heightPx: number, packedBytes: Uint8Array): this {
@@ -412,6 +416,37 @@ export class EscPosBuilder {
       this.bytes.push(packedBytes[i]);
     }
     this.bytes.push(0x0a);
+    return this;
+  }
+
+  /**
+   * GS ( k — QR nativo Model 2, corrección de error M.
+   * `moduleSize` va de 1 a 16; 4 para 58mm y 5 para 80mm.
+   */
+  qrCode(data: string, moduleSize: number = 4): this {
+    const text = String(data || '').trim();
+    if (!text) return this;
+
+    const size = Math.max(1, Math.min(16, Math.floor(moduleSize)));
+    const payload = new TextEncoder().encode(text);
+    const storeLength = payload.length + 3;
+    const pL = storeLength & 0xff;
+    const pH = (storeLength >> 8) & 0xff;
+
+    // Modelo 2
+    this.bytes.push(0x1d, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00);
+    // Tamaño del módulo
+    this.bytes.push(0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, size);
+    // Corrección de error M (0x31)
+    this.bytes.push(0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x45, 0x31);
+    // Almacenar datos
+    this.bytes.push(0x1d, 0x28, 0x6b, pL, pH, 0x31, 0x50, 0x30);
+    for (let i = 0; i < payload.length; i++) {
+      this.bytes.push(payload[i]);
+    }
+    // Imprimir QR
+    this.bytes.push(0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30);
+
     return this;
   }
 
@@ -653,6 +688,18 @@ function encodeSingleTicket(
       if (isHighlight) builder.bold(false);
     }
     builder.divider(cols, '-');
+  }
+
+  // QR de seguimiento público (solo si el payload lo solicita)
+  if (payload.qrUrl) {
+    builder.feed(1).align('center');
+    builder.qrCode(payload.qrUrl, config.paperWidth === '80mm' ? 5 : 4);
+    if (payload.qrCaption) {
+      for (const line of wrapTextLines(payload.qrCaption, cols)) {
+        builder.line(line);
+      }
+    }
+    builder.feed(1).align('left');
   }
 
   // Pie de página
@@ -1248,6 +1295,9 @@ export function buildCustomerRepairEscPosPayload(props: {
   profile?: UserProfile | null;
   bcvRate?: number;
   parallelRate?: number;
+  qrUrl?: string;
+  qrCaption?: string;
+  qrEnabled?: boolean;
 }): EscPosTicketPayload {
   const { repairJob, businessName, profile, bcvRate = 1, parallelRate = 1 } = props;
   const total = repairJob.estimatedCost || 0;
@@ -1346,6 +1396,19 @@ export function buildCustomerRepairEscPosPayload(props: {
     footerLines.push(`TASA REF: ${appliedRate.toFixed(2)} Bs/$`);
   }
 
+  const trackingUrl =
+    props.qrEnabled === false
+      ? undefined
+      : props.qrUrl ||
+        (repairJob.id ? buildRepairTrackingUrl(repairJob.id) : undefined);
+  const qrCaption =
+    props.qrEnabled === false
+      ? undefined
+      : props.qrCaption ||
+        (trackingUrl
+          ? `Escanea para ver el estado de tu equipo: ${repairJob.id}`
+          : undefined);
+
   return {
     logoUrl:
       profile?.showTicketLogo && profile?.ticketLogoUrl
@@ -1358,6 +1421,8 @@ export function buildCustomerRepairEscPosPayload(props: {
     sections,
     totals,
     footerLines,
+    qrUrl: trackingUrl,
+    qrCaption,
   };
 }
 
@@ -1457,6 +1522,9 @@ export function buildBatchCustomerRepairEscPosPayload(props: {
   profile?: UserProfile | null;
   bcvRate?: number;
   parallelRate?: number;
+  qrUrl?: string;
+  qrCaption?: string;
+  qrEnabled?: boolean;
 }): EscPosTicketPayload {
   const { repairJobs, businessName, profile, bcvRate = 1, parallelRate = 1 } = props;
   if (repairJobs.length <= 1 && repairJobs[0]) {
@@ -1466,6 +1534,9 @@ export function buildBatchCustomerRepairEscPosPayload(props: {
       profile,
       bcvRate,
       parallelRate,
+      qrUrl: props.qrUrl,
+      qrCaption: props.qrCaption,
+      qrEnabled: props.qrEnabled,
     });
   }
 
@@ -1592,6 +1663,9 @@ export function buildAllRepairTicketsEscPosPayload(props: {
   profile?: UserProfile | null;
   bcvRate?: number;
   parallelRate?: number;
+  qrUrl?: string;
+  qrCaption?: string;
+  qrEnabled?: boolean;
 }): EscPosTicketPayload {
   const customer = buildCustomerRepairEscPosPayload(props);
   const internal = buildInternalRepairEscPosPayload(props);

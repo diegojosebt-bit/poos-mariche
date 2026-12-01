@@ -1,7 +1,13 @@
 import type { RepairJob, UserProfile } from "@/lib/types";
+import type { Firestore } from "firebase/firestore";
 import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import { renderToString } from "react-dom/server";
+import {
+    buildRepairTrackingQrSvg,
+    buildRepairTrackingUrl,
+    syncPublicRepairTracking,
+} from "@/lib/repair-tracking";
 import {
     buildAllRepairTicketsEscPosPayload,
     buildBatchCustomerRepairEscPosPayload,
@@ -18,10 +24,15 @@ type RepairTicketProps = {
     profile?: UserProfile | null;
     bcvRate?: number;
     parallelRate?: number;
+    /** Firestore opcional para sincronizar la ficha pública antes de imprimir. */
+    firestore?: Firestore;
+    ownerUid?: string;
+    /** SVG del QR precalculado para el ticket del cliente. */
+    qrSvg?: string;
 }
 
 // SECCIÓN 1: NOTA DE ENTREGA (CLIENTE)
-export function CustomerTicket({ repairJob, businessName, profile, bcvRate = 1, parallelRate = 1 }: RepairTicketProps) {
+export function CustomerTicket({ repairJob, businessName, profile, bcvRate = 1, parallelRate = 1, qrSvg }: RepairTicketProps) {
     const total = repairJob.estimatedCost || 0;
     const abono = repairJob.amountPaid || 0;
     const saldo = Math.max(0, total - abono);
@@ -108,6 +119,17 @@ export function CustomerTicket({ repairJob, businessName, profile, bcvRate = 1, 
                     </div>
                 )}
             </div>
+
+            {qrSvg && (
+                <div className="tracking-qr mt-3">
+                    <div
+                        className="tracking-qr-svg"
+                        dangerouslySetInnerHTML={{ __html: qrSvg }}
+                    />
+                    <p className="tracking-qr-caption">Escanea para ver el estado de tu equipo</p>
+                    <p className="tracking-qr-code">{repairJob.id}</p>
+                </div>
+            )}
 
             {showTerms && (
                 <div className="disclaimer-section mt-3 text-[6.5pt]">
@@ -240,6 +262,45 @@ const getPrintStyles = (leftMargin: number = 0) => `
         line-height: 1.4;
         margin-bottom: 3px;
     }
+    .tracking-qr {
+        text-align: center;
+        page-break-inside: avoid;
+        break-inside: avoid;
+    }
+    .tracking-qr-svg {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        margin: 2px auto 1px auto;
+    }
+    .tracking-qr-svg svg {
+        width: 108px;
+        height: 108px;
+        display: block;
+    }
+    .tracking-qr-caption {
+        font-size: 6.5pt;
+        font-weight: bold;
+        text-transform: uppercase;
+        line-height: 1.3;
+        margin-top: 1px;
+    }
+    .tracking-qr-code {
+        font-family: 'Courier New', monospace;
+        font-size: 6pt;
+        font-weight: bold;
+        letter-spacing: 0.06em;
+        color: #000;
+    }
+    @media print {
+        .tracking-qr-svg svg path[fill="#000000"],
+        .tracking-qr-svg svg rect[fill="#000000"] {
+            fill: #000000 !important;
+        }
+        .tracking-qr-svg svg path[stroke="#000000"] {
+            stroke: #000000 !important;
+        }
+    }
     .mt-1 { margin-top: 2px; }
     .mt-2 { margin-top: 4px; }
     .mt-3 { margin-top: 6px; }
@@ -289,11 +350,32 @@ function iframePrint(html: string, leftMargin: number = 0) {
     }
 }
 
+function syncTrackingBeforePrint(props: RepairTicketProps) {
+    if (props.profile?.showRepairQr === false || props.profile?.enableRepairs === false) return;
+    const ownerUid = props.ownerUid || props.profile?.uid;
+    if (!props.firestore || !ownerUid) return;
+
+    void syncPublicRepairTracking({
+        firestore: props.firestore,
+        ownerUid,
+        profile: props.profile,
+        repairJob: props.repairJob,
+    });
+}
+
 export const handlePrintCustomerTicket = (props: RepairTicketProps, onError: (message: string) => void) => {
-    const printViaBrowser = () => {
+    syncTrackingBeforePrint(props);
+    const qrEnabled =
+        props.profile?.showRepairQr !== false &&
+        props.profile?.enableRepairs !== false;
+
+    const printViaBrowser = async () => {
         try {
             const leftMargin = props.profile?.printLeftMargin || 0;
-            const html = renderToString(<CustomerTicket {...props} />);
+            const qrSvg = qrEnabled
+                ? await buildRepairTrackingQrSvg(props.repairJob.id || "")
+                : "";
+            const html = renderToString(<CustomerTicket {...props} qrSvg={qrSvg} />);
             iframePrint(html, leftMargin);
         } catch (e: any) {
             onError(e.message);
@@ -302,19 +384,30 @@ export const handlePrintCustomerTicket = (props: RepairTicketProps, onError: (me
 
     const config = loadPrinterConfig();
     if (config.mode !== 'escpos') {
-        printViaBrowser();
+        void printViaBrowser();
         return;
     }
 
-    const payload = buildCustomerRepairEscPosPayload(props);
+    const trackingUrl =
+        qrEnabled && props.repairJob.id
+            ? buildRepairTrackingUrl(props.repairJob.id)
+            : undefined;
+    const payload = buildCustomerRepairEscPosPayload({
+        ...props,
+        qrEnabled,
+        qrUrl: trackingUrl,
+        qrCaption: trackingUrl
+            ? `Escanea para ver el estado de tu equipo: ${props.repairJob.id}`
+            : undefined,
+    });
     void printTicketDirect(payload, config)
         .then((res) => {
             if (!res.ok && res.fallback) {
-                printViaBrowser();
+                void printViaBrowser();
             }
         })
         .catch(() => {
-            printViaBrowser();
+            void printViaBrowser();
         });
 };
 
@@ -382,10 +475,13 @@ type BatchRepairTicketProps = {
     profile?: UserProfile | null;
     bcvRate?: number;
     parallelRate?: number;
+    firestore?: Firestore;
+    ownerUid?: string;
+    qrSvg?: string;
 };
 
 // NOTA DE ENTREGA CONSOLIDADA (CLIENTE CON VARIOS EQUIPOS EN UN SOLO TICKET)
-export function BatchCustomerTicket({ repairJobs, businessName, profile, bcvRate = 1, parallelRate = 1 }: BatchRepairTicketProps) {
+export function BatchCustomerTicket({ repairJobs, businessName, profile, bcvRate = 1, parallelRate = 1, qrSvg }: BatchRepairTicketProps) {
     if (repairJobs.length <= 1 && repairJobs[0]) {
         return (
             <CustomerTicket
@@ -394,6 +490,7 @@ export function BatchCustomerTicket({ repairJobs, businessName, profile, bcvRate
                 profile={profile}
                 bcvRate={bcvRate}
                 parallelRate={parallelRate}
+                qrSvg={qrSvg}
             />
         );
     }
@@ -514,11 +611,32 @@ export function BatchCustomerTicket({ repairJobs, businessName, profile, bcvRate
 
 export const handlePrintBatchCustomerTicket = (props: BatchRepairTicketProps, onError: (message: string) => void) => {
     if (!props.repairJobs.length) return;
+    const qrEnabled =
+        props.profile?.showRepairQr !== false &&
+        props.profile?.enableRepairs !== false;
 
-    const printViaBrowser = () => {
+    const ownerUid = props.ownerUid || props.profile?.uid;
+    if (qrEnabled && props.firestore && ownerUid) {
+        props.repairJobs.forEach((repairJob) => {
+            void syncPublicRepairTracking({
+                firestore: props.firestore!,
+                ownerUid,
+                profile: props.profile,
+                repairJob,
+            });
+        });
+    }
+
+    const printViaBrowser = async () => {
         try {
             const leftMargin = props.profile?.printLeftMargin || 0;
-            const html = renderToString(<BatchCustomerTicket {...props} />);
+            const qrSvg =
+                qrEnabled && props.repairJobs.length === 1
+                    ? await buildRepairTrackingQrSvg(props.repairJobs[0].id || "")
+                    : "";
+            const html = renderToString(
+                <BatchCustomerTicket {...props} qrSvg={qrSvg} />
+            );
             iframePrint(html, leftMargin);
         } catch (e: any) {
             onError(e.message);
@@ -527,29 +645,49 @@ export const handlePrintBatchCustomerTicket = (props: BatchRepairTicketProps, on
 
     const config = loadPrinterConfig();
     if (config.mode !== 'escpos') {
-        printViaBrowser();
+        void printViaBrowser();
         return;
     }
 
-    const payload = buildBatchCustomerRepairEscPosPayload(props);
+    const trackingCode =
+        qrEnabled && props.repairJobs.length === 1
+            ? props.repairJobs[0]?.id
+            : undefined;
+    const trackingUrl = trackingCode ? buildRepairTrackingUrl(trackingCode) : undefined;
+    const payload = buildBatchCustomerRepairEscPosPayload({
+        ...props,
+        qrEnabled,
+        qrUrl: trackingUrl,
+        qrCaption: trackingUrl
+            ? `Escanea para ver el estado de tu equipo: ${trackingCode}`
+            : undefined,
+    });
     void printTicketDirect(payload, config)
         .then((res) => {
             if (!res.ok && res.fallback) {
-                printViaBrowser();
+                void printViaBrowser();
             }
         })
         .catch(() => {
-            printViaBrowser();
+            void printViaBrowser();
         });
 };
 
 export const handlePrintAllTickets = (props: RepairTicketProps, onError: (message: string) => void) => {
-    const printViaBrowser = () => {
+    syncTrackingBeforePrint(props);
+    const qrEnabled =
+        props.profile?.showRepairQr !== false &&
+        props.profile?.enableRepairs !== false;
+
+    const printViaBrowser = async () => {
         try {
             const leftMargin = props.profile?.printLeftMargin || 0;
+            const qrSvg = qrEnabled
+                ? await buildRepairTrackingQrSvg(props.repairJob.id || "")
+                : "";
             const html = renderToString(
                 <>
-                    <CustomerTicket {...props} />
+                    <CustomerTicket {...props} qrSvg={qrSvg} />
                     <div className="cut-line"></div>
                     <InternalTicket {...props} />
                     <div className="cut-line"></div>
@@ -564,18 +702,29 @@ export const handlePrintAllTickets = (props: RepairTicketProps, onError: (messag
 
     const config = loadPrinterConfig();
     if (config.mode !== 'escpos') {
-        printViaBrowser();
+        void printViaBrowser();
         return;
     }
 
-    const payload = buildAllRepairTicketsEscPosPayload(props);
+    const trackingUrl =
+        qrEnabled && props.repairJob.id
+            ? buildRepairTrackingUrl(props.repairJob.id)
+            : undefined;
+    const payload = buildAllRepairTicketsEscPosPayload({
+        ...props,
+        qrEnabled,
+        qrUrl: trackingUrl,
+        qrCaption: trackingUrl
+            ? `Escanea para ver el estado de tu equipo: ${props.repairJob.id}`
+            : undefined,
+    });
     void printTicketDirect(payload, config)
         .then((res) => {
             if (!res.ok && res.fallback) {
-                printViaBrowser();
+                void printViaBrowser();
             }
         })
         .catch(() => {
-            printViaBrowser();
+            void printViaBrowser();
         });
 };

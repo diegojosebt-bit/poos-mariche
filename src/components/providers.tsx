@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
+import { usePathname } from 'next/navigation';
 import { SWRConfig } from 'swr';
 import { FirebaseClientProvider, useFirebase } from '@/firebase';
 import { Toaster } from '@/components/ui/toaster';
@@ -16,6 +17,7 @@ const AuthView = dynamic(
 
 function AppContent({ children }: { children: React.ReactNode }) {
   const { user, isUserLoading } = useFirebase();
+  const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
   const [hideSplash, setHideSplash] = useState(false);
   const [bootTimedOut, setBootTimedOut] = useState(false);
@@ -28,6 +30,10 @@ function AppContent({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  // El seguimiento público es accesible sin sesión y no debe quedar detrás del login.
+  const isPublicTracking =
+    pathname === '/seguimiento' || (pathname || '').startsWith('/seguimiento/');
+
   // El splash solo se muestra mientras authLoading === true (con failsafe por si Firebase no responde).
   const authLoading = isUserLoading && !bootTimedOut;
   const appReady = mounted && !authLoading;
@@ -37,6 +43,10 @@ function AppContent({ children }: { children: React.ReactNode }) {
     const timer = setTimeout(() => setHideSplash(true), 150);
     return () => clearTimeout(timer);
   }, [appReady]);
+
+  if (isPublicTracking) {
+    return <>{children}</>;
+  }
 
   return (
     <>

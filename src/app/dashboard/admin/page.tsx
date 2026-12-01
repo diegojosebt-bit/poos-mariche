@@ -53,6 +53,7 @@ import {
   CalendarPlus,
   Mail,
   SlidersHorizontal,
+  Wrench,
 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
@@ -377,6 +378,7 @@ function UserEditDialog({
     const [planTier, setPlanTier] = useState<PlanTier>(initialLimits.planTier);
     const [maxRegisters, setMaxRegisters] = useState<number>(initialLimits.maxRegisters);
     const [maxCashiers, setMaxCashiers] = useState<number>(initialLimits.maxCashiers);
+    const [enableRepairs, setEnableRepairs] = useState<boolean>(user.enableRepairs !== false);
     const [enabledModules, setEnabledModules] = useState<UserModule[]>(
         user.enabledModules || ALL_MODULES.map((m) => m.id)
     );
@@ -391,6 +393,7 @@ function UserEditDialog({
         setPlanTier(limits.planTier);
         setMaxRegisters(limits.maxRegisters);
         setMaxCashiers(limits.maxCashiers);
+        setEnableRepairs(user.enableRepairs !== false);
         setEnabledModules(user.enabledModules || ALL_MODULES.map((m) => m.id));
     }, [user]);
 
@@ -402,8 +405,21 @@ function UserEditDialog({
     };
 
     const handleToggleModule = (moduleId: UserModule) => {
+        const willEnable = !enabledModules.includes(moduleId);
+        if (moduleId === 'repairs') {
+            setEnableRepairs(willEnable);
+        }
         setEnabledModules((prev) =>
             prev.includes(moduleId) ? prev.filter((m) => m !== moduleId) : [...prev, moduleId]
+        );
+    };
+
+    const handleToggleRepairs = (value: boolean) => {
+        setEnableRepairs(value);
+        setEnabledModules((prev) =>
+            value
+                ? (prev.includes('repairs') ? prev : [...prev, 'repairs'])
+                : prev.filter((moduleId) => moduleId !== 'repairs')
         );
     };
 
@@ -425,6 +441,7 @@ function UserEditDialog({
             maxRegisters: Math.max(1, Math.min(20, Math.floor(Number(maxRegisters) || 1))),
             maxCashiers: Math.max(0, Math.min(50, Math.floor(Number(maxCashiers) || 0))),
             enabledModules,
+            enableRepairs,
         });
         onOpenChange(false);
     };
@@ -696,6 +713,28 @@ function UserEditDialog({
                                     {enabledModules.length} / {ALL_MODULES.length}
                                 </span>
                             </div>
+
+                            <div className="flex items-center justify-between gap-3 rounded-xl border border-blue-200/80 bg-blue-50/40 p-3.5">
+                                <div className="flex min-w-0 items-start gap-2.5">
+                                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-200 bg-white text-blue-600">
+                                        <Wrench className="h-4 w-4" />
+                                    </span>
+                                    <div className="min-w-0 space-y-0.5">
+                                        <Label className="text-xs font-semibold text-slate-800">
+                                            Módulo de Reparaciones
+                                        </Label>
+                                        <p className="text-[11px] leading-snug text-slate-500">
+                                            Controla la visibilidad de Reparaciones en el menú del cliente.
+                                        </p>
+                                    </div>
+                                </div>
+                                <Switch
+                                    checked={enableRepairs}
+                                    onCheckedChange={handleToggleRepairs}
+                                    aria-label="Módulo de Reparaciones"
+                                />
+                            </div>
+
                             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                 {ALL_MODULES.map((m) => {
                                     const active = enabledModules.includes(m.id);

@@ -17,7 +17,7 @@ type MobileRepairCardProps = {
  * Tarjeta de reparación para móvil.
  *
  * Fila compacta (cliente, equipo, total y estado de 2 pasos) y detalle desplegable
- * con el flujo interactivo Cobro → Entrega, desglose de dinero y duración.
+ * con el flujo interactivo Cobro → Listo → Entrega, desglose de dinero y duración.
  */
 export function MobileRepairCard({ job, table }: MobileRepairCardProps) {
   const { format, getSymbol } = useCurrency();
@@ -28,7 +28,23 @@ export function MobileRepairCard({ job, table }: MobileRepairCardProps) {
   const debt = Math.max(0, estimated - paid);
   const isUpToDate = job.isPaid || debt <= 0.009;
   const isDelivered = job.status === "Completado";
+  const isReady = job.status === "Listo";
+  const isInRepair = job.status === "Pagado";
+  const isWarranty = job.status === "Garantía";
   const isDeleted = job.isDeleted === true;
+  const statusAria = isDeleted
+    ? "Eliminada"
+    : isDelivered
+      ? "Entregado"
+      : isReady
+        ? "Listo para retirar"
+        : isWarranty
+          ? "En garantía"
+          : isInRepair
+            ? "En reparación"
+            : isUpToDate
+              ? "Recibido"
+              : "Saldo deudor";
 
   const toggle = () => setExpanded((value) => !value);
 
@@ -39,7 +55,7 @@ export function MobileRepairCard({ job, table }: MobileRepairCardProps) {
         role="button"
         tabIndex={0}
         aria-expanded={expanded}
-        aria-label={`${job.customerName}. ${isDelivered ? "Entregado" : isUpToDate ? "Pagado, listo para entregar" : "Saldo deudor"}. Toca para ver el detalle`}
+        aria-label={`${job.customerName}. ${statusAria}. Toca para ver el detalle`}
         onClick={toggle}
         onKeyDown={(event) => {
           if (event.key === "Enter" || event.key === " ") {
@@ -63,10 +79,25 @@ export function MobileRepairCard({ job, table }: MobileRepairCardProps) {
                 <Check className="h-2.5 w-2.5 text-emerald-600" strokeWidth={2.5} />
                 Entregado
               </span>
-            ) : isUpToDate ? (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-blue-200/90 bg-white px-2 py-px text-[10px] font-medium text-slate-700 shadow-2xs">
+            ) : isReady ? (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-px text-[10px] font-semibold text-emerald-700 shadow-2xs">
+                <PackageCheck className="h-2.5 w-2.5 text-emerald-600" />
+                Listo para retirar
+              </span>
+            ) : isInRepair ? (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-blue-200/90 bg-blue-50/70 px-2 py-px text-[10px] font-semibold text-blue-700 shadow-2xs">
                 <PackageCheck className="h-2.5 w-2.5 text-blue-600" />
-                Por entregar
+                En reparación
+              </span>
+            ) : isWarranty ? (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-px text-[10px] font-semibold text-indigo-700 shadow-2xs">
+                <Check className="h-2.5 w-2.5 text-indigo-600" strokeWidth={2.5} />
+                Garantía
+              </span>
+            ) : isUpToDate ? (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-px text-[10px] font-medium text-amber-800 shadow-2xs">
+                <PackageCheck className="h-2.5 w-2.5 text-amber-600" />
+                Recibido
               </span>
             ) : (
               <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-rose-200/90 bg-rose-50/70 px-2 py-px text-[10px] font-semibold text-rose-700 shadow-2xs">

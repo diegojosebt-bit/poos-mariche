@@ -76,7 +76,7 @@ service cloud.firestore {
         isOwner(userId) &&
         !request.resource.data.diff(resource.data).affectedKeys().hasAny([
           'licenseStatus', 'licenseExpiry', 'isAdmin', 'uid', 'email', 'createdAt',
-          'planTier', 'maxRegisters', 'maxCashiers'
+          'planTier', 'maxRegisters', 'maxCashiers', 'enableRepairs'
         ]) &&
         (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['cashiers']) ||
@@ -116,6 +116,23 @@ service cloud.firestore {
         allow read: if isOwner(userId) || isAdmin();
         allow write: if isOwner(userId) || isAdmin();
       }
+    }
+
+    /**
+     * Seguimiento público de reparaciones.
+     * Lectura puntual por ID exacto; nunca listados. La escritura sólo la
+     * puede hacer el negocio dueño del `ownerUid` guardado en la ficha.
+     */
+    match /public_repair_tracking/{code} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isSignedIn() &&
+        request.resource.data.ownerUid == request.auth.uid;
+      allow update: if isSignedIn() &&
+        resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.ownerUid == request.auth.uid;
+      allow delete: if isSignedIn() &&
+        resource.data.ownerUid == request.auth.uid;
     }
   }
 }

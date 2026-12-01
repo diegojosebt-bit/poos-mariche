@@ -15,7 +15,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Eye, PackageCheck, MoreHorizontal, Edit, Trash2, DollarSign, Printer, ArrowUpDown, Loader2, History, Clock, FileText, Tag, StickyNote, Lock, CheckCircle, Check, ChevronRight } from "lucide-react"
+import { Eye, PackageCheck, MoreHorizontal, Edit, Trash2, DollarSign, Printer, ArrowUpDown, Loader2, History, Clock, FileText, Tag, StickyNote, Lock, CheckCircle, Check, ChevronRight, QrCode, Link2, MessageCircle, ShieldCheck } from "lucide-react"
 import { Badge } from "../ui/badge"
 import { useToast } from "@/hooks/use-toast"
 import {
@@ -44,8 +44,13 @@ import { useDashboardStore } from "@/contexts/dashboard-context"
 import { queryCache } from "@/lib/firestore/query-cache"
 import { ensureOnline } from "@/lib/offline-guard"
 import { getOfflineQueue } from "@/lib/offline-sync-manager"
+import {
+  buildRepairTrackingUrl,
+  removePublicRepairTracking,
+  syncPublicRepairTracking,
+} from "@/lib/repair-tracking"
 
-const repairStatuses: RepairStatus[] = ['Pendiente', 'Pagado', 'Completado', 'Garantía'];
+const repairStatuses: RepairStatus[] = ['Pendiente', 'Pagado', 'Listo', 'Completado', 'Garantía'];
 
 export function ServiceTimer({ createdAt, completedAt, status }: { createdAt: string, completedAt?: string, status: RepairStatus }) {
     const [duration, setDuration] = useState("");
@@ -234,6 +239,117 @@ export const ActionsCell = ({ repairJob, table }: { repairJob: RepairJob, table:
         router.push(`/dashboard/pos?repairJob=${repairData}`);
     };
 
+    const prepareTrackingLink = async (): Promise<string | null> => {
+        if (!repairJob.id) return null;
+
+        if (firestore && user) {
+            await syncPublicRepairTracking({
+                firestore,
+                ownerUid: user.uid,
+                profile,
+                repairJob,
+            });
+        }
+
+        return buildRepairTrackingUrl(repairJob.id);
+    };
+
+    const handleCopyTrackingLink = async () => {
+        const url = await prepareTrackingLink();
+        if (!url) {
+            toast({
+                variant: "destructive",
+                title: "Sin enlace",
+                description: "La reparación no tiene un código válido para seguimiento.",
+            });
+            return;
+        }
+
+        try {
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(url);
+            } else {
+                const input = document.createElement("textarea");
+                input.value = url;
+                input.style.position = "fixed";
+                input.style.opacity = "0";
+                document.body.appendChild(input);
+                input.select();
+                document.execCommand("copy");
+                input.remove();
+            }
+            toast({
+                title: "Enlace copiado",
+                description: "Puedes enviarlo al cliente por WhatsApp o cualquier otro canal.",
+            });
+        } catch {
+            toast({
+                variant: "destructive",
+                title: "No se pudo copiar",
+                description: url,
+            });
+        }
+    };
+
+    const handleWhatsAppTracking = async () => {
+        const phone = String(repairJob.customerPhone || "").replace(/\D/g, "");
+        if (!phone) {
+            toast({
+                variant: "destructive",
+                title: "Sin teléfono del cliente",
+                description: "Agrega un número de teléfono para enviar el enlace por WhatsApp.",
+            });
+            return;
+        }
+
+        // Abrimos la pestaña dentro del gesto del usuario para evitar bloqueos;
+        // la navegación final ocurre después de sincronizar la ficha pública.
+        const whatsappWindow = window.open("about:blank", "_blank");
+
+        const url = await prepareTrackingLink();
+        if (!url) {
+            whatsappWindow?.close();
+            return;
+        }
+
+        const firstName = String(repairJob.customerName || "").trim().split(/\s+/)[0] || "";
+        const message = `Hola${firstName ? ` ${firstName}` : ""}, tu orden ${repairJob.id} ya tiene seguimiento público. Consulta el estado de tu equipo aquí: ${url}`;
+        const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+
+        if (whatsappWindow) {
+            whatsappWindow.opener = null;
+            whatsappWindow.location.href = whatsappUrl;
+        } else {
+            window.location.href = whatsappUrl;
+        }
+    };
+
+    const handleMarkReady = async () => {
+        if (!firestore || !user || !repairJob.id) return;
+        if (!ensureOnline(toast, 'Marcar equipo listo')) return;
+        try {
+            await runTransaction(firestore, async (transaction) => {
+                const jobRef = doc(firestore, 'users', user.uid, 'repair_jobs', repairJob.id!);
+                const jobSnap = await transaction.get(jobRef);
+                if (!jobSnap.exists()) return;
+                transaction.update(jobRef, { status: 'Listo' });
+            });
+
+            const update = { status: 'Listo' as RepairStatus };
+            updateCachedItem(repairJob.id, update);
+            queryCache.patchItem(user.uid, 'repair_jobs', repairJob.id, update);
+            void syncPublicRepairTracking({
+                firestore,
+                ownerUid: user.uid,
+                profile,
+                repairJob: { ...repairJob, status: 'Listo' },
+            });
+            toast({ title: "Equipo Marcado como Listo", description: "El cliente ya puede pasar a retirarlo." });
+        } catch (error: any) {
+            toast({ variant: "destructive", title: "Error", description: error.message });
+        }
+    };
+
     const handleDeliverConfirm = async () => {
         if (!firestore || !user || !repairJob.id || isDelivering) return;
         if (hasPendingDebt) {
@@ -291,6 +407,13 @@ export const ActionsCell = ({ repairJob, table }: { repairJob: RepairJob, table:
                 updateCachedItem(repairJob.id!, updateData);
                 queryCache.patchItem(user.uid, 'repair_jobs', repairJob.id!, updateData);
                 transaction.update(jobRef, updateData);
+            });
+
+            void syncPublicRepairTracking({
+                firestore,
+                ownerUid: user.uid,
+                profile,
+                repairJob: { ...repairJob, status: 'Completado' },
             });
 
             toast({ title: "Equipo Entregado con Éxito", description: "Se ha finalizado la orden y activado la garantía." });
@@ -368,6 +491,7 @@ export const ActionsCell = ({ repairJob, table }: { repairJob: RepairJob, table:
             // Soft delete: conservar el documento y reflejarlo en ambas cachés.
             updateCachedItem(jobId, deletedPatch);
             queryCache.patchItem(user.uid, 'repair_jobs', jobId, deletedPatch);
+            void removePublicRepairTracking(firestore, jobId);
             setDeleteReason("");
 
             toast({ title: "Reparación eliminada", description: "Se conserva el historial del cliente." });
@@ -379,13 +503,13 @@ export const ActionsCell = ({ repairJob, table }: { repairJob: RepairJob, table:
     }
     
     const onPrintAll = () => {
-        handlePrintAllTickets({ repairJob, businessName: profile?.businessName, profile, bcvRate, parallelRate }, (error) => {
+        handlePrintAllTickets({ repairJob, businessName: profile?.businessName, profile, bcvRate, parallelRate, firestore: firestore || undefined, ownerUid: user?.uid }, (error) => {
              toast({ variant: "destructive", title: "Error", description: error })
         });
     }
 
     const onPrintCustomer = () => {
-        handlePrintCustomerTicket({ repairJob, businessName: profile?.businessName, profile, bcvRate, parallelRate }, (error) => {
+        handlePrintCustomerTicket({ repairJob, businessName: profile?.businessName, profile, bcvRate, parallelRate, firestore: firestore || undefined, ownerUid: user?.uid }, (error) => {
             toast({ variant: "destructive", title: "Error", description: error })
         });
     }
@@ -422,93 +546,165 @@ export const ActionsCell = ({ repairJob, table }: { repairJob: RepairJob, table:
 
     return (
         <>
-            <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="h-8 w-8 p-0">
-                    <span className="sr-only">Abrir menú</span>
-                    <MoreHorizontal className="h-4 w-4" />
-                </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                    <DropdownMenuLabel>Acciones</DropdownMenuLabel>
-                    
-                    {/* Entregar SOLO con el pago completo; si debe, se ofrece cobrar. */}
-                    {!isFullyPaid ? (
-                        <DropdownMenuItem
-                            onSelect={() => handlePay()}
-                            className="text-amber-600 font-bold bg-amber-50/50"
-                            title="La entrega se habilita al saldar la deuda"
-                        >
-                            <DollarSign className="mr-2 h-4 w-4" />
-                            Cobrar Saldo (${remainingBalance.toFixed(2)})
-                        </DropdownMenuItem>
-                    ) : repairJob.status !== 'Completado' ? (
-                        <DropdownMenuItem 
-                            onSelect={() => setIsDeliverDialogOpen(true)} 
-                            className="text-green-600 font-bold bg-green-50/50"
-                        >
-                            <CheckCircle className="mr-2 h-4 w-4 text-green-600" />
-                            Entregar
-                        </DropdownMenuItem>
-                    ) : null}
-
-                    {/* Regla B: pagada o entregada no se edita; sólo un reembolso la libera. */}
-                    {/* Pagada o entregada: se puede VER (solo lectura), no editar. */}
-                    {(() => {
-                        const lockedForEdit = isFullyPaid || repairJob.status === 'Completado';
-                        return lockedForEdit ? (
-                            <DropdownMenuItem
-                                onSelect={() => (table.options.meta as any)?.onEditRepair?.(repairJob)}
-                                title="Ver el detalle (solo lectura)"
+            <div className="flex items-center justify-end gap-1">
+                {profile?.showRepairQr !== false && profile?.enableRepairs !== false && (
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className="h-8 px-2.5 text-xs font-medium rounded-lg border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                                aria-label="Opciones de seguimiento"
+                                title="Seguimiento público"
                             >
-                                <Eye className="mr-2 h-4 w-4" />
-                                Ver
+                                <QrCode className="h-3.5 w-3.5" />
+                                <span className="hidden sm:inline">Seguimiento</span>
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            <DropdownMenuLabel>Seguimiento del cliente</DropdownMenuLabel>
+                            <DropdownMenuItem
+                                onSelect={(event) => {
+                                    event.preventDefault();
+                                    void handleCopyTrackingLink();
+                                }}
+                            >
+                                <Link2 className="mr-2 h-4 w-4" />
+                                Copiar enlace
                             </DropdownMenuItem>
-                        ) : (
-                            <DropdownMenuItem onSelect={() => (table.options.meta as any)?.onEditRepair?.(repairJob)}>
-                                <Edit className="mr-2 h-4 w-4" />
-                                Editar
-                            </DropdownMenuItem>
-                        );
-                    })()}
-                    
-                    <DropdownMenuSeparator />
+                            {repairJob.customerPhone && (
+                                <DropdownMenuItem
+                                    onSelect={(event) => {
+                                        event.preventDefault();
+                                        void handleWhatsAppTracking();
+                                    }}
+                                >
+                                    <MessageCircle className="mr-2 h-4 w-4 text-emerald-600" />
+                                    Enviar por WhatsApp
+                                </DropdownMenuItem>
+                            )}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                )}
 
-                    <DropdownMenuSub>
-                        <DropdownMenuSubTrigger>
-                            <Printer className="mr-2 h-4 w-4 text-primary" />
-                            Imprimir
-                        </DropdownMenuSubTrigger>
-                        <DropdownMenuSubContent>
-                            <DropdownMenuItem onSelect={() => onPrintAll()}>
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" className="h-8 w-8 p-0">
+                        <span className="sr-only">Abrir menú</span>
+                        <MoreHorizontal className="h-4 w-4" />
+                    </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                        <DropdownMenuLabel>Acciones</DropdownMenuLabel>
+
+                        {/* Flujo: Pendiente/Pagado → Listo → Entregado. */}
+                        {repairJob.status === 'Listo' ? (
+                            <DropdownMenuItem
+                                onSelect={() => setIsDeliverDialogOpen(true)}
+                                className="text-emerald-700 font-bold bg-emerald-50/60"
+                            >
+                                <PackageCheck className="mr-2 h-4 w-4 text-emerald-600" />
+                                Entregar
+                            </DropdownMenuItem>
+                        ) : !isFullyPaid ? (
+                            <DropdownMenuItem
+                                onSelect={() => handlePay()}
+                                className="text-amber-600 font-bold bg-amber-50/50"
+                                title="La entrega se habilita al saldar la deuda"
+                            >
+                                <DollarSign className="mr-2 h-4 w-4" />
+                                Cobrar Saldo (${remainingBalance.toFixed(2)})
+                            </DropdownMenuItem>
+                        ) : (repairJob.status === 'Pendiente' || repairJob.status === 'Pagado') ? (
+                            <DropdownMenuItem
+                                onSelect={() => void handleMarkReady()}
+                                className="text-blue-700 font-bold bg-blue-50/60"
+                            >
+                                <CheckCircle className="mr-2 h-4 w-4 text-blue-600" />
+                                Marcar Listo
+                            </DropdownMenuItem>
+                        ) : null}
+
+                        {(repairJob.status === 'Pendiente' || repairJob.status === 'Pagado') && hasPendingDebt && (
+                            <DropdownMenuItem
+                                onSelect={() => void handleMarkReady()}
+                                className="text-slate-700"
+                                title="Permite cobrar al momento de la entrega"
+                            >
+                                <CheckCircle className="mr-2 h-4 w-4 text-slate-500" />
+                                Marcar Listo (cobrar al entregar)
+                            </DropdownMenuItem>
+                        )}
+
+                        {repairJob.status === 'Listo' && hasPendingDebt && (
+                            <DropdownMenuItem
+                                onSelect={() => handlePay()}
+                                className="text-amber-600 font-bold bg-amber-50/50"
+                                title="Cobra el saldo antes de entregar el equipo"
+                            >
+                                <DollarSign className="mr-2 h-4 w-4" />
+                                Cobrar Saldo (${remainingBalance.toFixed(2)})
+                            </DropdownMenuItem>
+                        )}
+
+                        {/* Regla B: pagada o entregada no se edita; sólo un reembolso la libera. */}
+                        {/* Pagada o entregada: se puede VER (solo lectura), no editar. */}
+                        {(() => {
+                            const lockedForEdit = isFullyPaid || repairJob.status === 'Completado';
+                            return lockedForEdit ? (
+                                <DropdownMenuItem
+                                    onSelect={() => (table.options.meta as any)?.onEditRepair?.(repairJob)}
+                                    title="Ver el detalle (solo lectura)"
+                                >
+                                    <Eye className="mr-2 h-4 w-4" />
+                                    Ver
+                                </DropdownMenuItem>
+                            ) : (
+                                <DropdownMenuItem onSelect={() => (table.options.meta as any)?.onEditRepair?.(repairJob)}>
+                                    <Edit className="mr-2 h-4 w-4" />
+                                    Editar
+                                </DropdownMenuItem>
+                            );
+                        })()}
+
+                        <DropdownMenuSeparator />
+
+                        <DropdownMenuSub>
+                            <DropdownMenuSubTrigger>
                                 <Printer className="mr-2 h-4 w-4 text-primary" />
-                                Imprimir todo (3)
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem onSelect={() => onPrintCustomer()}>
-                                <FileText className="mr-2 h-4 w-4 opacity-70" />
-                                Nota de entrega
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => onPrintInternal()}>
-                                <StickyNote className="mr-2 h-4 w-4 opacity-70" />
-                                Control interno
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => onPrintSticker()}>
-                                <Tag className="mr-2 h-4 w-4 opacity-70" />
-                                Etiqueta de equipo
-                            </DropdownMenuItem>
-                        </DropdownMenuSubContent>
-                    </DropdownMenuSub>
+                                Imprimir
+                            </DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent>
+                                <DropdownMenuItem onSelect={() => onPrintAll()}>
+                                    <Printer className="mr-2 h-4 w-4 text-primary" />
+                                    Imprimir todo (3)
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem onSelect={() => onPrintCustomer()}>
+                                    <FileText className="mr-2 h-4 w-4 opacity-70" />
+                                    Nota de entrega
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => onPrintInternal()}>
+                                    <StickyNote className="mr-2 h-4 w-4 opacity-70" />
+                                    Control interno
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => onPrintSticker()}>
+                                    <Tag className="mr-2 h-4 w-4 opacity-70" />
+                                    Etiqueta de equipo
+                                </DropdownMenuItem>
+                            </DropdownMenuSubContent>
+                        </DropdownMenuSub>
 
-                    <DropdownMenuSeparator />
-                    <AdminAuthDialog actionType="deleteRepairs" onAuthorized={() => setIsDeleteDialogOpen(true)}>
-                        <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={(e) => { e.preventDefault(); }}>
-                            <Trash2 className="mr-2 h-4 w-4" />
-                            Eliminar
-                        </DropdownMenuItem>
-                    </AdminAuthDialog>
-                </DropdownMenuContent>
-            </DropdownMenu>
+                        <DropdownMenuSeparator />
+                        <AdminAuthDialog actionType="deleteRepairs" onAuthorized={() => setIsDeleteDialogOpen(true)}>
+                            <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={(e) => { e.preventDefault(); }}>
+                                <Trash2 className="mr-2 h-4 w-4" />
+                                Eliminar
+                            </DropdownMenuItem>
+                        </AdminAuthDialog>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </div>
 
             {/* Modal de confirmación de entrega segura */}
             <AlertDialog open={isDeliverDialogOpen} onOpenChange={setIsDeliverDialogOpen}>
@@ -573,7 +769,7 @@ export const ActionsCell = ({ repairJob, table }: { repairJob: RepairJob, table:
 export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: any }) => {
     const { toast } = useToast();
     const { firestore, user } = useFirebase();
-    const { updateCachedItem } = useDashboardStore();
+    const { updateCachedItem, profile } = useDashboardStore();
     const [isUpdating, setIsUpdating] = useState(false);
 
     const estimatedCost = Number(repairJob.estimatedCost || 0);
@@ -660,7 +856,14 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
                 transaction.update(jobRef, updateData);
             });
 
-            toast({ title: newStatus === 'Completado' ? 'Equipo Entregado y Finalizado' : 'Estado Actualizado' });
+            void syncPublicRepairTracking({
+                firestore,
+                ownerUid: user.uid,
+                profile,
+                repairJob: { ...repairJob, status: newStatus },
+            });
+
+            toast({ title: newStatus === 'Completado' ? 'Equipo Entregado y Finalizado' : newStatus === 'Listo' ? 'Equipo listo para retirar' : 'Estado Actualizado' });
         } catch (e: any) {
             toast({ variant: "destructive", title: "Error", description: e.message });
         } finally {
@@ -691,23 +894,81 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
         );
     }
 
-    if (isFullyPaid) {
+    if (status === 'Garantía') {
         return (
-            <button
-                type="button"
-                onClick={() => handleStatusChange('Completado')}
-                disabled={isUpdating}
-                className="group inline-flex items-center gap-1.5 rounded-full border border-blue-200/90 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-800 shadow-2xs transition-all hover:border-blue-400 hover:bg-blue-50/60 hover:text-blue-700 active:scale-95 disabled:opacity-60 whitespace-nowrap cursor-pointer"
-                title="Pagado — clic para marcar como entregado"
-                aria-label="Marcar como entregado"
+            <span
+                className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 shadow-2xs whitespace-nowrap"
+                title="Orden en garantía"
             >
-                {isUpdating ? (
-                    <Loader2 className="h-3 w-3 shrink-0 animate-spin text-blue-600" />
-                ) : (
-                    <PackageCheck className="h-3 w-3 shrink-0 text-blue-600" />
-                )}
-                <span>Por entregar</span>
-            </button>
+                <ShieldCheck className="h-3 w-3 shrink-0 text-indigo-600" />
+                Garantía
+            </span>
+        );
+    }
+
+    if (status === 'Listo') {
+        return (
+            <div className="flex flex-wrap items-center justify-start gap-1.5">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 whitespace-nowrap">
+                    <Check className="h-3 w-3 shrink-0 text-emerald-600" strokeWidth={2.5} />
+                    Listo
+                </span>
+                <button
+                    type="button"
+                    onClick={() => handleStatusChange('Completado')}
+                    disabled={isUpdating}
+                    title={hasPendingDebt ? "Hay saldo pendiente; se solicitará cobrarlo antes de entregar" : "Entregar equipo al cliente"}
+                    aria-label="Entregar equipo"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-emerald-600 text-white shadow-sm transition-all duration-150 hover:bg-emerald-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                    {isUpdating ? (
+                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                    ) : (
+                        <PackageCheck className="h-3.5 w-3.5 shrink-0" />
+                    )}
+                </button>
+            </div>
+        );
+    }
+
+    if (status === 'Pendiente' || status === 'Pagado') {
+        return (
+            <div className="flex flex-wrap items-center justify-start gap-1.5">
+                <span
+                    className={cn(
+                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap",
+                        status === 'Pagado'
+                            ? "border-blue-200 bg-blue-50 text-blue-700"
+                            : hasPendingDebt
+                                ? "border-rose-200/90 bg-rose-50/70 text-rose-700"
+                                : "border-amber-200 bg-amber-50 text-amber-800"
+                    )}
+                    title={status === 'Pagado' ? "Pago confirmado; en reparación" : hasPendingDebt ? "Saldo deudor pendiente de cobro" : "Orden recibida"}
+                >
+                    {status === 'Pagado' ? (
+                        <Clock className="h-3 w-3 shrink-0" />
+                    ) : hasPendingDebt ? (
+                        <Clock className="h-3 w-3 shrink-0" />
+                    ) : (
+                        <Check className="h-3 w-3 shrink-0" />
+                    )}
+                    {status === 'Pagado' ? 'En reparación' : hasPendingDebt ? 'Deudor' : 'Recibido'}
+                </span>
+                <button
+                    type="button"
+                    onClick={() => handleStatusChange('Listo')}
+                    disabled={isUpdating}
+                    title="Marcar el equipo como listo para retirar"
+                    aria-label="Marcar Listo"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-blue-600 text-white shadow-sm transition-all duration-150 hover:bg-blue-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                    {isUpdating ? (
+                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                    ) : (
+                        <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2.6} />
+                    )}
+                </button>
+            </div>
         );
     }
 
