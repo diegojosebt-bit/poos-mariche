@@ -36,6 +36,7 @@ import { cn } from "@/lib/utils";
 import { Textarea } from "@/components/ui/textarea";
 import { SecurityGate } from "@/components/security-gate";
 import { ensureOnline } from "@/lib/offline-guard";
+import { normalizeWhatsAppPhone, sanitizePhoneInput } from "@/lib/phone";
 import { BUSINESS_RUBROS, getBusinessRubro } from "@/lib/business-rubros";
 import { CashiersManager } from "@/components/settings/cashiers-manager";
 import { PrinterSettingsCard } from "@/components/settings/printer-settings-card";
@@ -69,7 +70,22 @@ const profileSchema = z.object({
     businessType: z.string().default("retail_general"),
     businessAddress: z.string().optional(),
     businessRIF: z.string().optional(),
-    businessPhone: z.string().optional(),
+    businessPhone: z.string().optional()
+        .superRefine((value, ctx) => {
+            if (!value || !value.trim()) return;
+            const normalized = normalizeWhatsAppPhone(value);
+            if (!normalized.valid) {
+                ctx.addIssue({
+                    code: z.ZodIssueCode.custom,
+                    message: normalized.reason || "Teléfono inválido.",
+                });
+            }
+        })
+        .transform((value) => {
+            if (!value || !value.trim()) return "";
+            const normalized = normalizeWhatsAppPhone(value);
+            return normalized.valid ? normalized.digits : value;
+        }),
     showInfoOnReceipt: z.boolean().default(false),
     showRateOnReceipt: z.boolean().default(true),
     showTermsOnReceipt: z.boolean().default(true),
@@ -554,6 +570,7 @@ function SettingsContent() {
                                                             type="tel"
                                                             inputMode="tel"
                                                             placeholder="0412-0000000"
+                                                            onChange={(e) => field.onChange(sanitizePhoneInput(e.target.value))}
                                                             className="h-9 rounded-lg border-slate-200 bg-white text-base sm:text-xs font-medium text-slate-900"
                                                         />
                                                     </FormControl>

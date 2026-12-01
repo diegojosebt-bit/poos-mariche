@@ -8,6 +8,7 @@ import { collection, doc, query, orderBy, limit, runTransaction, setDoc, increme
 import { fiadoOverviewWrites, overviewRef, saleStatsWrites, dailyRef, monthlyRef } from '@/lib/firestore/rollups';
 import { invalidateStatsRange } from '@/lib/firestore/stats-range';
 import { ensureOnline } from '@/lib/offline-guard';
+import { normalizeWhatsAppPhone, sanitizePhoneInput } from '@/lib/phone';
 import { TablePaginationBar } from '@/components/table-pagination-bar';
 import { usePagedQuery } from '@/lib/firestore/use-paged-query';
 import { queryCache, type WithId } from '@/lib/firestore/query-cache';
@@ -814,8 +815,13 @@ function AddFiadoDialog({ children, onAdded, isOpen, setIsOpen, existingFiados }
 
     const handleApplyCustomerData = () => {
         if (foundCustomer) {
+            const normalizedPhone = normalizeWhatsAppPhone(foundCustomer.phone);
             setCustomerName(foundCustomer.name);
-            setCustomerPhone(foundCustomer.phone);
+            setCustomerPhone(
+                normalizedPhone.valid
+                    ? normalizedPhone.digits
+                    : sanitizePhoneInput(String(foundCustomer.phone || "")),
+            );
             toast({ title: "Datos cargados", description: `Se han aplicado los datos de ${foundCustomer.name}` });
         }
     };
@@ -863,6 +869,16 @@ function AddFiadoDialog({ children, onAdded, isOpen, setIsOpen, existingFiados }
         if (!firestore || !user || loading) return;
         if (!ensureOnline(toast, 'Crear un fiado')) return;
 
+        const normalizedPhone = normalizeWhatsAppPhone(customerPhone);
+        if (!normalizedPhone.valid) {
+            toast({
+                variant: "destructive",
+                title: "Teléfono inválido",
+                description: normalizedPhone.reason || "Ingresa un número de teléfono válido.",
+            });
+            return;
+        }
+
         setLoading(true);
         try {
             const dataToSave: any = {};
@@ -893,7 +909,7 @@ function AddFiadoDialog({ children, onAdded, isOpen, setIsOpen, existingFiados }
                     id: newDoc.id,
                     customerID,
                     customerName,
-                    customerPhone,
+                    customerPhone: normalizedPhone.digits,
                     concept,
                     totalAmount: parseFloat(totalAmount) || 0,
                     amountPaid: 0,
@@ -1046,8 +1062,10 @@ function AddFiadoDialog({ children, onAdded, isOpen, setIsOpen, existingFiados }
                                 <Input
                                     autoComplete="off"
                                     spellCheck={false}
+                                    type="tel"
+                                    inputMode="tel"
                                     value={customerPhone}
-                                    onChange={(e) => setCustomerPhone(e.target.value)}
+                                    onChange={(e) => setCustomerPhone(sanitizePhoneInput(e.target.value))}
                                     placeholder="0414-0000000"
                                     className="h-10 sm:h-9 rounded-lg border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus-visible:border-blue-500"
                                     required

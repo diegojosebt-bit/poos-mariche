@@ -27,6 +27,7 @@ import { useServerSearch } from '@/lib/firestore/use-server-search';
 import { queryCache, type WithId } from '@/lib/firestore/query-cache';
 import { useFeatureFlag } from '@/lib/features';
 import { normalizeText } from '@/lib/search-index';
+import { sanitizePhoneInput } from '@/lib/phone';
 
 const repairFilterFn: FilterFn<RepairJob> = (row, columnId, value) => {
     const term = normalizeText(String(value));
@@ -91,7 +92,10 @@ function RepairsContent() {
 
     const handleRepairMinimize = (values: any) => {
         keepDraftRef.current = true;
-        saveDraft('repair', values);
+        const customerPhone = typeof values?.customerPhone === 'string'
+            ? sanitizePhoneInput(values.customerPhone)
+            : values?.customerPhone;
+        saveDraft('repair', { ...values, customerPhone });
     };
 
     const handleRepairOpenChange = (open: boolean, setOpen: (value: boolean) => void) => {
@@ -545,7 +549,14 @@ function RepairsContent() {
                     <RepairFormDialog
                         isOpen={restoreDraftOpen}
                         onOpenChange={(open) => handleRepairOpenChange(open, setRestoreDraftOpen)}
-                        initialDraft={drafts.repair.values as any}
+                        initialDraft={drafts.repair.values
+                            ? {
+                                ...drafts.repair.values,
+                                customerPhone: typeof drafts.repair.values.customerPhone === 'string'
+                                    ? sanitizePhoneInput(drafts.repair.values.customerPhone)
+                                    : drafts.repair.values.customerPhone,
+                            } as any
+                            : undefined}
                         onMinimize={handleRepairMinimize}
                         suggestedIssues={topReportedIssues}
                         onSaved={(job) => {

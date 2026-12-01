@@ -41,6 +41,7 @@ import { normalizeText } from '@/lib/search-index';
 import { doc, runTransaction, type DocumentSnapshot, collection, query, orderBy, limit, increment, getDoc, where, getDocs, getDocsFromCache } from "firebase/firestore";
 import { handlePrintBatchCustomerTicket } from "./repair-ticket";
 import { syncPublicRepairTracking } from "@/lib/repair-tracking";
+import { normalizeWhatsAppPhone, sanitizePhoneInput } from "@/lib/phone";
 import { User, Smartphone, Package, Search, Plus, Trash2, Loader2, DollarSign, Calculator, UserCheck, Hammer, TicketPercent, Landmark, X, Minimize2, Wrench } from "lucide-react";
 import { format, addDays } from "date-fns";
 import { es } from "date-fns/locale";
@@ -56,7 +57,20 @@ import { SmoothCollapse } from "@/components/ui/smooth-collapse";
 
 const formSchema = z.object({
   customerName: z.string().min(2, "Nombre obligatorio"),
-  customerPhone: z.string().min(10, "Teléfono inválido"),
+  customerPhone: z.string()
+    .superRefine((value, ctx) => {
+      const normalized = normalizeWhatsAppPhone(value);
+      if (!normalized.valid) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: normalized.reason || "Teléfono inválido.",
+        });
+      }
+    })
+    .transform((value) => {
+      const normalized = normalizeWhatsAppPhone(value);
+      return normalized.valid ? normalized.digits : value;
+    }),
   customerID: z.string().min(5, "Cédula requerida"),
   customerAddress: z.string().default(""),
   deviceMake: z.string().min(2, "Marca obligatoria"),
@@ -459,7 +473,10 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
           updates.customerName = String(data.customerName).toUpperCase();
         }
         if (!current.customerPhone?.trim() && data.customerPhone) {
-          updates.customerPhone = String(data.customerPhone);
+          const normalizedPhone = normalizeWhatsAppPhone(data.customerPhone);
+          updates.customerPhone = normalizedPhone.valid
+            ? normalizedPhone.digits
+            : sanitizePhoneInput(String(data.customerPhone));
         }
         if (!current.customerAddress?.trim() && data.customerAddress) {
           updates.customerAddress = String(data.customerAddress).toUpperCase();
@@ -490,8 +507,14 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
 
   const handleApplyCustomerData = () => {
     if (lookedUpCustomer) {
+        const normalizedPhone = normalizeWhatsAppPhone(lookedUpCustomer.customerPhone);
         form.setValue("customerName", lookedUpCustomer.customerName.toUpperCase());
-        form.setValue("customerPhone", lookedUpCustomer.customerPhone);
+        form.setValue(
+          "customerPhone",
+          normalizedPhone.valid
+            ? normalizedPhone.digits
+            : sanitizePhoneInput(String(lookedUpCustomer.customerPhone || "")),
+        );
         form.setValue("customerAddress", (lookedUpCustomer.customerAddress || "").toUpperCase());
         toast({ title: "Datos cargados" });
     }
@@ -734,6 +757,7 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
 
             const finalData = cleanObject({
                 ...values,
+                customerPhone: normalizeWhatsAppPhone(values.customerPhone).digits || values.customerPhone,
                 id: jobId,
                 estimatedCost: Number(estimatedTotal.toFixed(2)),
                 partsCost: Number(calculatedPartsCost.toFixed(2)),
@@ -815,6 +839,7 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
 
             const finalData = cleanObject({ 
                 ...values, id: jobId, 
+                customerPhone: normalizeWhatsAppPhone(values.customerPhone).digits || values.customerPhone,
                 estimatedCost: Number(estimatedTotal.toFixed(2)),
                 partsCost: Number(calculatedPartsCost.toFixed(2)),
                 amountPaid: currentPaid,
@@ -935,7 +960,14 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
                                 <FormItem className="space-y-1">
                                     <FormLabel className="flex h-4 items-center text-[11px] font-medium text-slate-500">Teléfono</FormLabel>
                                     <FormControl>
-                                        <Input {...field} placeholder="0412-0000000" className="h-9 rounded-lg border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus-visible:border-blue-500" />
+                                        <Input
+                                            {...field}
+                                            type="tel"
+                                            inputMode="tel"
+                                            onChange={(e) => field.onChange(sanitizePhoneInput(e.target.value))}
+                                            placeholder="0412-0000000"
+                                            className="h-9 rounded-lg border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus-visible:border-blue-500"
+                                        />
                                     </FormControl>
                                     <FormMessage />
                                 </FormItem>

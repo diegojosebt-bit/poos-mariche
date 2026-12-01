@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useRouter, usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { sanitizePhoneInput } from "@/lib/phone";
 
 export type DraftKind = "repair" | "product" | "reconciliation";
 
@@ -25,20 +26,44 @@ const STORAGE_KEY = "mm_modal_drafts";
 const DRAFTS_EVENT = "mm-drafts-changed";
 const DraftModalsContext = createContext<DraftModalsContextValue | undefined>(undefined);
 
+function sanitizeDraftValues(
+  kind: DraftKind,
+  values: Record<string, unknown>,
+): Record<string, unknown> {
+  if (kind !== "repair") return values;
+  const phone = values.customerPhone;
+  if (typeof phone !== "string") return values;
+  return { ...values, customerPhone: sanitizePhoneInput(phone) };
+}
+
+function sanitizeDraftRecord(
+  drafts: Partial<Record<DraftKind, Draft>>,
+): Partial<Record<DraftKind, Draft>> {
+  if (!drafts.repair?.values) return drafts;
+  return {
+    ...drafts,
+    repair: {
+      ...drafts.repair,
+      values: sanitizeDraftValues("repair", drafts.repair.values),
+    },
+  };
+}
+
 function readStoredDrafts(): Partial<Record<DraftKind, Draft>> {
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
+    const parsed = raw ? JSON.parse(raw) : {};
+    return sanitizeDraftRecord(parsed);
   } catch {
     return {};
   }
 }
 
 export function persistDraft(kind: DraftKind, values: Record<string, unknown>) {
-  const next = {
+  const next = sanitizeDraftRecord({
     ...readStoredDrafts(),
-    [kind]: { values, updatedAt: new Date().toISOString() },
-  };
+    [kind]: { values: sanitizeDraftValues(kind, values), updatedAt: new Date().toISOString() },
+  });
   try {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {}
@@ -67,10 +92,11 @@ export function DraftModalsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const commit = useCallback((next: Partial<Record<DraftKind, Draft>>) => {
-    draftsRef.current = next;
-    setDrafts(next);
+    const sanitized = sanitizeDraftRecord(next);
+    draftsRef.current = sanitized;
+    setDrafts(sanitized);
     try {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
     } catch {
       // Sin sessionStorage: el borrador vive solo en memoria.
     }
@@ -80,7 +106,10 @@ export function DraftModalsProvider({ children }: { children: ReactNode }) {
   const saveDraft = useCallback((kind: DraftKind, values: Record<string, unknown>) => {
     commit({
       ...draftsRef.current,
-      [kind]: { values, updatedAt: new Date().toISOString() },
+      [kind]: {
+        values: sanitizeDraftValues(kind, values),
+        updatedAt: new Date().toISOString(),
+      },
     });
   }, [commit]);
 

@@ -8,6 +8,7 @@ import {
     buildRepairTrackingUrl,
     syncPublicRepairTracking,
 } from "@/lib/repair-tracking";
+import { formatPhoneDisplay } from "@/lib/phone";
 import {
     buildAllRepairTicketsEscPosPayload,
     buildBatchCustomerRepairEscPosPayload,
@@ -75,7 +76,7 @@ export function CustomerTicket({ repairJob, businessName, profile, bcvRate = 1, 
                 <p className="section-subtitle text-center">DATOS DEL CLIENTE</p>
                 <p className="meta-info"><span className="bold-header">Cliente:</span> {repairJob.customerName.toUpperCase()}</p>
                 <p className="meta-info"><span className="bold-header">Documento:</span> {repairJob.customerID || 'N/A'}</p>
-                <p className="meta-info"><span className="bold-header">Teléfono:</span> {repairJob.customerPhone}</p>
+                <p className="meta-info"><span className="bold-header">Teléfono:</span> {formatPhoneDisplay(repairJob.customerPhone) || 'N/A'}</p>
                 {repairJob.customerAddress && <p className="meta-info"><span className="bold-header">Dirección:</span> {repairJob.customerAddress.toUpperCase()}</p>}
                 
                 <div className="mt-2">
@@ -562,7 +563,7 @@ export function BatchCustomerTicket({ repairJobs, businessName, profile, bcvRate
                 <p className="section-subtitle text-center">DATOS DEL CLIENTE</p>
                 <p className="meta-info"><span className="bold-header">Cliente:</span> {(first?.customerName || '').toUpperCase()}</p>
                 <p className="meta-info"><span className="bold-header">Documento:</span> {first?.customerID || 'N/A'}</p>
-                <p className="meta-info"><span className="bold-header">Teléfono:</span> {first?.customerPhone || 'N/A'}</p>
+                <p className="meta-info"><span className="bold-header">Teléfono:</span> {formatPhoneDisplay(first?.customerPhone) || 'N/A'}</p>
                 {first?.customerAddress && <p className="meta-info"><span className="bold-header">Dirección:</span> {first.customerAddress.toUpperCase()}</p>}
 
                 <div className="mt-2">

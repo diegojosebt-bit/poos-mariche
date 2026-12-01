@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cobranza-online-shell-v1';
+const CACHE_NAME = 'cobranza-online-shell-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -15,7 +15,9 @@ self.addEventListener('activate', (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+          keys
+            .filter((key) => key.startsWith('cobranza-online-shell-') && key !== CACHE_NAME)
+            .map((key) => caches.delete(key))
         )
       )
       .then(() => self.clients.claim())

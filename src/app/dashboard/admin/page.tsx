@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { format, parseISO, isAfter, subMinutes, addDays } from "date-fns";
 import { es } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
+import { formatPhoneDisplay } from "@/lib/phone";
 import { useState, useEffect, useMemo } from "react";
 import {
   Dialog,
@@ -1193,7 +1194,7 @@ function AdminContent() {
                                                     {(u.accountName || u.businessPhone) && (
                                                         <p className="truncate text-[11px] text-slate-400">
                                                             {u.accountName || "Sin contacto"}
-                                                            {u.businessPhone ? ` · ${u.businessPhone}` : ""}
+                                                            {u.businessPhone ? ` · ${formatPhoneDisplay(u.businessPhone)}` : ""}
                                                         </p>
                                                     )}
                                                 </div>
@@ -1329,7 +1330,7 @@ function AdminContent() {
                                                             {(u.accountName || u.businessPhone) && (
                                                                 <span className="text-[11px] text-slate-400">
                                                                     {u.accountName || "Sin contacto"}
-                                                                    {u.businessPhone ? ` · ${u.businessPhone}` : ""}
+                                                                    {u.businessPhone ? ` · ${formatPhoneDisplay(u.businessPhone)}` : ""}
                                                                 </span>
                                                             )}
                                                         </div>

@@ -44,6 +44,7 @@ import { useDashboardStore } from "@/contexts/dashboard-context"
 import { queryCache } from "@/lib/firestore/query-cache"
 import { ensureOnline } from "@/lib/offline-guard"
 import { getOfflineQueue } from "@/lib/offline-sync-manager"
+import { buildWhatsAppUrl, normalizeWhatsAppPhone } from "@/lib/phone"
 import {
   buildRepairTrackingUrl,
   removePublicRepairTracking,
@@ -293,12 +294,12 @@ export const ActionsCell = ({ repairJob, table }: { repairJob: RepairJob, table:
     };
 
     const handleWhatsAppTracking = async () => {
-        const phone = String(repairJob.customerPhone || "").replace(/\D/g, "");
-        if (!phone) {
+        const normalizedPhone = normalizeWhatsAppPhone(repairJob.customerPhone);
+        if (!normalizedPhone.valid) {
             toast({
                 variant: "destructive",
-                title: "Sin teléfono del cliente",
-                description: "Agrega un número de teléfono para enviar el enlace por WhatsApp.",
+                title: "Teléfono inválido",
+                description: normalizedPhone.reason || "Agrega un número de teléfono válido para enviar el enlace por WhatsApp.",
             });
             return;
         }
@@ -315,7 +316,16 @@ export const ActionsCell = ({ repairJob, table }: { repairJob: RepairJob, table:
 
         const firstName = String(repairJob.customerName || "").trim().split(/\s+/)[0] || "";
         const message = `Hola${firstName ? ` ${firstName}` : ""}, tu orden ${repairJob.id} ya tiene seguimiento público. Consulta el estado de tu equipo aquí: ${url}`;
-        const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+        const whatsappUrl = buildWhatsAppUrl(normalizedPhone.digits, message);
+        if (!whatsappUrl) {
+            whatsappWindow?.close();
+            toast({
+                variant: "destructive",
+                title: "Teléfono inválido",
+                description: "No se pudo construir un enlace de WhatsApp válido.",
+            });
+            return;
+        }
 
         if (whatsappWindow) {
             whatsappWindow.opener = null;

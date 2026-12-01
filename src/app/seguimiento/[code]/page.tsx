@@ -27,6 +27,7 @@ import {
   subscribePublicRepairTracking,
   type PublicRepairTracking,
 } from "@/lib/repair-tracking";
+import { buildWhatsAppUrl } from "@/lib/phone";
 
 const STATUS_META: Record<
   RepairStatus,
@@ -90,17 +91,6 @@ function formatTrackingDate(value: string): string {
   } catch {
     return "";
   }
-}
-
-function toWhatsAppNumber(phone: string): string {
-  let digits = String(phone || "").replace(/\D/g, "");
-  if (!digits) return "";
-  if (digits.startsWith("0") && digits.length >= 10) {
-    digits = `58${digits.slice(1)}`;
-  } else if (digits.length === 10 && digits.startsWith("4")) {
-    digits = `58${digits}`;
-  }
-  return digits;
 }
 
 export default function PublicTrackingDetailPage() {
@@ -203,15 +193,12 @@ export default function PublicTrackingDetailPage() {
   const isReady = tracking?.status === "Listo";
   const steps = STEPS;
 
-  const whatsappHref =
-    tracking?.businessPhone && tracking
-      ? (() => {
-          const phone = toWhatsAppNumber(tracking.businessPhone);
-          if (!phone) return "";
-          const message = `Hola ${tracking.businessName}, consulto por la orden ${tracking.code}.`;
-          return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
-        })()
-      : "";
+  const whatsappHref = tracking?.businessPhone
+    ? buildWhatsAppUrl(
+        tracking.businessPhone,
+        `Hola ${tracking.businessName}, consulto por la orden ${tracking.code}.`,
+      ) || ""
+    : "";
   const updatedLabel = tracking ? formatTrackingDate(tracking.updatedAt) : "";
 
   return (

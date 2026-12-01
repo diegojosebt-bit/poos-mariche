@@ -23,6 +23,7 @@ import { useCurrency } from "@/hooks/use-currency";
 import { ensureOnline } from "@/lib/offline-guard";
 import { useToast } from "@/hooks/use-toast";
 import { useFirebase } from "@/firebase";
+import { formatPhoneDisplay } from "@/lib/phone";
 import { collection, getDocs, query, orderBy, where, startAfter, limit } from "firebase/firestore";
 
 type ExportRepairsDialogProps = {
@@ -268,7 +269,7 @@ export function ExportRepairsDialog({ repairs: initialRepairs }: ExportRepairsDi
           "Fecha Entrega": job.completedAt ? format(new Date(job.completedAt), "dd/MM/yyyy HH:mm") : "En taller",
           "Cliente": job.customerName || "Cliente General",
           "Cédula / RIF": job.customerID || "N/A",
-          "Teléfono": job.customerPhone || "N/A",
+          "Teléfono": formatPhoneDisplay(job.customerPhone) || "N/A",
           "Equipo / Dispositivo": `${job.deviceMake || ""} ${job.deviceModel || ""}`.trim() || "Equipo",
           "Falla Reportada": job.reportedIssue || "",
           "Estado": job.status || "Pendiente",

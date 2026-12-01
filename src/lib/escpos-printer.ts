@@ -4,6 +4,7 @@ import type { RepairJob, Sale, UserProfile, Payment } from './types';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { buildRepairTrackingUrl } from './repair-tracking';
+import { formatPhoneDisplay } from './phone';
 
 export const PRINTER_CONFIG_STORAGE_KEY = 'mm_printer_config';
 
@@ -1328,7 +1329,7 @@ export function buildCustomerRepairEscPosPayload(props: {
   const clientLines = [
     `Cliente: ${repairJob.customerName.toUpperCase()}`,
     `Documento: ${repairJob.customerID || 'N/A'}`,
-    `Telefono: ${repairJob.customerPhone}`,
+    `Telefono: ${formatPhoneDisplay(repairJob.customerPhone) || 'N/A'}`,
   ];
   if (repairJob.customerAddress) {
     clientLines.push(`Direccion: ${repairJob.customerAddress.toUpperCase()}`);
@@ -1570,7 +1571,7 @@ export function buildBatchCustomerRepairEscPosPayload(props: {
   const clientLines = [
     `Cliente: ${(first?.customerName || '').toUpperCase()}`,
     `Documento: ${first?.customerID || 'N/A'}`,
-    `Telefono: ${first?.customerPhone || 'N/A'}`,
+    `Telefono: ${formatPhoneDisplay(first?.customerPhone) || 'N/A'}`,
   ];
   if (first?.customerAddress) {
     clientLines.push(`Direccion: ${first.customerAddress.toUpperCase()}`);

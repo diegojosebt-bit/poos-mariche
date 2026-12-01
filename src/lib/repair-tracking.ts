@@ -4,6 +4,7 @@ import QRCode from "qrcode";
 import type { Firestore } from "firebase/firestore";
 import { deleteDoc, doc, getDoc, onSnapshot, setDoc } from "firebase/firestore";
 import type { RepairJob, RepairStatus, UserProfile } from "./types";
+import { normalizeWhatsAppPhone } from "./phone";
 
 export const PUBLIC_REPAIR_TRACKING_COLLECTION = "public_repair_tracking";
 
@@ -117,6 +118,7 @@ export function buildPublicRepairTracking({
   const totalAmount = toFiniteAmount(repairJob.estimatedCost);
   const paidAmount = toFiniteAmount(repairJob.amountPaid);
   const timestamp = now || new Date().toISOString();
+  const normalizedBusinessPhone = normalizeWhatsAppPhone(profile?.businessPhone);
   const logoUrl =
     profile?.showTicketLogo && isSafeBusinessLogoUrl(profile.ticketLogoUrl)
       ? profile.ticketLogoUrl
@@ -126,7 +128,9 @@ export function buildPublicRepairTracking({
     code,
     ownerUid,
     businessName: profile?.businessName?.trim() || "Cobranza Online",
-    businessPhone: profile?.businessPhone?.trim() || undefined,
+    businessPhone: normalizedBusinessPhone.valid
+      ? normalizedBusinessPhone.digits
+      : undefined,
     businessLogoUrl: logoUrl,
     warrantyPolicy: profile?.repairWarrantyPolicy?.trim() || undefined,
     pickupPolicy: profile?.repairPickupPolicy?.trim() || undefined,

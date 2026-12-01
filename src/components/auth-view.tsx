@@ -52,6 +52,7 @@ import { usePwaInstall } from "@/contexts/pwa-install-context";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { ensureOnline } from "@/lib/offline-guard";
+import { normalizeWhatsAppPhone, sanitizePhoneInput } from "@/lib/phone";
 import { LEGAL_VERSION, PRIVACY_DOCUMENT, TERMS_DOCUMENT, type LegalDocument } from "@/lib/legal-documents";
 import { LegalDocumentModal } from "@/components/legal/legal-document-modal";
 import {
@@ -297,8 +298,12 @@ export function AuthView() {
         toast({ variant: "destructive", title: "Negocio requerido", description: "Ingresa el nombre del negocio." });
         return;
       }
-      if (businessPhone.replace(/\D/g, "").length < 7) {
-        toast({ variant: "destructive", title: "Teléfono inválido", description: "Ingresa un número de teléfono válido." });
+      if (!normalizeWhatsAppPhone(businessPhone).valid) {
+        toast({
+          variant: "destructive",
+          title: "Teléfono inválido",
+          description: normalizeWhatsAppPhone(businessPhone).reason || "Ingresa un número de teléfono válido.",
+        });
         return;
       }
       if (!isPasswordStrong) {
@@ -356,7 +361,7 @@ export function AuthView() {
             email: user.email,
             accountName: accountName.trim().slice(0, 80),
             businessName: businessName.trim().slice(0, 100),
-            businessPhone: businessPhone.trim().slice(0, 25),
+            businessPhone: normalizeWhatsAppPhone(businessPhone).digits,
             legalAccepted: true,
             legalVersion: LEGAL_VERSION,
             legalAcceptedAt: new Date().toISOString(),
@@ -516,7 +521,7 @@ export function AuthView() {
             </button>
 
             <a
-              href="https://wa.me/584241765136?text=Hola,%20deseo%20información%20sobre%20Cobranza%20Online"
+              href={`https://wa.me/584241765136?text=${encodeURIComponent("Hola, deseo información sobre Cobranza Online")}`}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Ayuda y Soporte"
@@ -819,7 +824,7 @@ export function AuthView() {
                             placeholder="0412-1234567"
                             className={baseInputStyle}
                             value={businessPhone}
-                            onChange={(e) => setBusinessPhone(e.target.value)}
+                            onChange={(e) => setBusinessPhone(sanitizePhoneInput(e.target.value))}
                             autoComplete="tel"
                             maxLength={25}
                             disabled={isLoading || lockoutTimer > 0}
