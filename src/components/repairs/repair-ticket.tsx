@@ -81,7 +81,7 @@ export function CustomerTicket({ repairJob, businessName, profile, bcvRate = 1, 
                 
                 <div className="mt-2">
                     <p className="section-subtitle text-center">DETALLES DEL EQUIPO</p>
-                    <p className="meta-info"><span className="bold-header">Marca/Modelo:</span> {repairJob.deviceMake.toUpperCase()} {repairJob.deviceModel.toUpperCase()}</p>
+                    <p className="meta-info"><span className="bold-header">Equipo:</span> {[repairJob.deviceMake, repairJob.deviceModel].filter(Boolean).join(" ").trim().toUpperCase()}</p>
                     <p className="meta-info"><span className="bold-header">Falla:</span> {repairJob.reportedIssue.toUpperCase()}</p>
                 </div>
 
@@ -174,7 +174,7 @@ export function InternalTicket({ repairJob, bcvRate = 1, parallelRate = 1, profi
             <div className="service-info mt-2">
                 <p className="section-subtitle text-center border-b">DATOS DE SERVICIO</p>
                 <p className="meta-info"><span className="bold-header">CLIENTE:</span> {repairJob.customerName.toUpperCase()}</p>
-                <p className="meta-info"><span className="bold-header">EQUIPO:</span> {repairJob.deviceMake.toUpperCase()} {repairJob.deviceModel.toUpperCase()}</p>
+                <p className="meta-info"><span className="bold-header">EQUIPO:</span> {[repairJob.deviceMake, repairJob.deviceModel].filter(Boolean).join(" ").trim().toUpperCase()}</p>
                 <p className="meta-info"><span className="bold-header">FALLA:</span> {repairJob.reportedIssue.toUpperCase()}</p>
                 
                 <div className="mt-3 p-2 border text-center" style={{ borderStyle: 'solid' }}>
@@ -206,7 +206,7 @@ export function StickerTicket({ repairJob }: RepairTicketProps) {
             <div className="sticker-border" style={{ border: '1.5px solid #000', padding: '4px' }}>
                 <p className="sticker-id bold-header" style={{ fontSize: '12pt' }}>ID: {repairJob.id}</p>
                 <p className="sticker-text bold-header" style={{ fontSize: '9pt' }}>{repairJob.customerName.toUpperCase()}</p>
-                <p className="sticker-text" style={{ fontSize: '8pt' }}>{repairJob.deviceMake.toUpperCase()} {repairJob.deviceModel.toUpperCase()}</p>
+                <p className="sticker-text" style={{ fontSize: '8pt' }}>{[repairJob.deviceMake, repairJob.deviceModel].filter(Boolean).join(" ").trim().toUpperCase()}</p>
                 
                 <div className="sticker-issue-box mt-1 border py-1" style={{ borderStyle: 'solid' }}>
                     <p className="sticker-issue-text font-bold" style={{ fontSize: '7pt' }}>FALLA: {repairJob.reportedIssue.toUpperCase()}</p>
@@ -584,7 +584,7 @@ export function BatchCustomerTicket({ repairJobs, businessName, profile, bcvRate
                                 <span className="bold-header">#{idx + 1} · {job.id}</span>
                                 <span className="bold-header">${(job.estimatedCost || 0).toFixed(2)}</span>
                             </div>
-                            <p className="meta-info"><span className="bold-header">Equipo:</span> {job.deviceMake.toUpperCase()} {job.deviceModel.toUpperCase()}</p>
+                            <p className="meta-info"><span className="bold-header">Equipo:</span> {[job.deviceMake, job.deviceModel].filter(Boolean).join(" ").trim().toUpperCase()}</p>
                             <p className="meta-info"><span className="bold-header">Falla:</span> {job.reportedIssue.toUpperCase()}</p>
                             {job.reservedParts && job.reservedParts.length > 0 && job.reservedParts.map((part, pIdx) => (
                                 <p key={pIdx} className="meta-info text-[7pt]">

@@ -482,6 +482,13 @@ function RepairsContent() {
                     globalFilterFn={repairFilterFn}
                     onGlobalFilterChange={handleSearchChange}
                     isServerSearching={usePaged && serverSearchFlag && serverSearch.isSearching}
+                    rowClassName={(job) => {
+                        const remaining = Math.max(0, Number(job.estimatedCost || 0) - Number(job.amountPaid || 0));
+                        const hasDebt = !job.isDeleted && remaining > 0.009 && !job.isPaid;
+                        return hasDebt
+                            ? "bg-rose-100/75 hover:bg-rose-100 shadow-[inset_4px_0_0_#e11d48]"
+                            : "bg-white hover:bg-slate-50/70";
+                    }}
                     mobileCardRender={(job, table) => <MobileRepairCard job={job} table={table} />}
                     meta={{ 
                         mutate: mutateRepairs,

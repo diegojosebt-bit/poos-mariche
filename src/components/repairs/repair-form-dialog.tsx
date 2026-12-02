@@ -73,14 +73,29 @@ const formSchema = z.object({
     }),
   customerID: z.string().min(5, "Cédula requerida"),
   customerAddress: z.string().default(""),
-  deviceMake: z.string().min(2, "Marca obligatoria"),
-  deviceModel: z.string().min(1, "Modelo obligatorio"),
+  deviceMake: z.string().default(""),
+  deviceModel: z.string().trim().min(2, "Ingresa los detalles del equipo"),
   reportedIssue: z.string().min(5, "Detalla la falla del equipo"),
   status: z.enum(['Pendiente', 'En reparación', 'Pagado', 'Listo', 'Completado', 'Garantía']),
   notes: z.string().default(""),
   reservedParts: z.array(z.any()).default([]),
   isPromo: z.boolean().default(false),
 });
+
+function combineDeviceDetails(
+  deviceMake?: string | null,
+  deviceModel?: string | null,
+  deviceBrand?: string | null,
+): string {
+  const brand = String(deviceMake || deviceBrand || "").trim();
+  const model = String(deviceModel || "").trim();
+  if (!brand) return model;
+  if (!model) return brand;
+  if (model.toLowerCase().startsWith(brand.toLowerCase())) {
+    return model;
+  }
+  return `${brand} ${model}`.trim();
+}
 
 /**
  * El avance del taller es independiente del pago. "Pagado" queda como valor
@@ -555,13 +570,33 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
                 ...(repairJob.consumedParts || []).map(p => ({ ...p, isConsumed: true })),
                 ...(repairJob.reservedParts || []).map(p => ({ ...p, isConsumed: false }))
             ];
-            form.reset({ ...repairJob, status: repairJob.status as any, reservedParts: allParts });
+            const combinedDevice = combineDeviceDetails(
+                repairJob.deviceMake,
+                repairJob.deviceModel,
+                (repairJob as any).deviceBrand,
+            );
+            form.reset({
+                ...repairJob,
+                deviceMake: "",
+                deviceModel: combinedDevice,
+                status: repairJob.status as any,
+                reservedParts: allParts,
+            });
         } else {
+            const draftDevice = initialDraft
+                ? combineDeviceDetails(
+                    initialDraft.deviceMake,
+                    initialDraft.deviceModel,
+                    (initialDraft as any).deviceBrand,
+                  )
+                : "";
             form.reset({
                 customerName: "", customerPhone: "", customerID: "", customerAddress: "",
-                deviceMake: "", deviceModel: "", reportedIssue: "", status: "Pendiente",
+                reportedIssue: "", status: "Pendiente",
                 reservedParts: [], isPromo: false, notes: "",
                 ...(initialDraft || {}),
+                deviceMake: "",
+                deviceModel: draftDevice,
             });
         }
     }
@@ -757,6 +792,8 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
 
             const finalData = cleanObject({
                 ...values,
+                deviceMake: "",
+                deviceModel: values.deviceModel.trim(),
                 customerPhone: normalizeWhatsAppPhone(values.customerPhone).digits || values.customerPhone,
                 id: jobId,
                 estimatedCost: Number(estimatedTotal.toFixed(2)),
@@ -839,6 +876,8 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
 
             const finalData = cleanObject({ 
                 ...values, id: jobId, 
+                deviceMake: "",
+                deviceModel: values.deviceModel.trim(),
                 customerPhone: normalizeWhatsAppPhone(values.customerPhone).digits || values.customerPhone,
                 estimatedCost: Number(estimatedTotal.toFixed(2)),
                 partsCost: Number(calculatedPartsCost.toFixed(2)),
@@ -933,7 +972,7 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
                                 {sessionJobs.map((job, index) => (
                                     <span key={job.id || index} className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-700">
                                         <span className="font-semibold text-emerald-700">#{index + 1}</span>
-                                        <span className="truncate max-w-[140px]">{job.deviceMake} {job.deviceModel}</span>
+                                        <span className="truncate max-w-[140px]">{combineDeviceDetails(job.deviceMake, job.deviceModel)}</span>
                                     </span>
                                 ))}
                             </div>
@@ -993,37 +1032,28 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
                     <section className="border-t border-slate-100 pt-3.5 space-y-3">
                         <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
                             <Smartphone className="h-3.5 w-3.5 text-indigo-600" />
-                            <span>Detalles del equipo</span>
+                            <span>Equipo y falla</span>
                         </div>
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <FormField control={form.control} name="deviceMake" render={({field}) => (
-                                <FormItem className="space-y-1">
-                                    <FormLabel className="flex h-4 items-center text-[11px] font-medium text-slate-500">Marca</FormLabel>
-                                    <FormControl>
-                                        <Input
-                                            {...field}
-                                            ref={(el) => {
-                                                field.ref(el);
-                                                deviceMakeInputRef.current = el;
-                                            }}
-                                            onChange={(e) => field.onChange(e.target.value.toUpperCase())}
-                                            placeholder="Ej: Samsung, Xiaomi..."
-                                            className="h-9 rounded-lg border-slate-200 bg-white text-xs uppercase text-slate-900 placeholder:normal-case placeholder:text-slate-400 focus-visible:border-blue-500"
-                                        />
-                                    </FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )} />
-                            <FormField control={form.control} name="deviceModel" render={({field}) => (
-                                <FormItem className="space-y-1">
-                                    <FormLabel className="flex h-4 items-center text-[11px] font-medium text-slate-500">Modelo</FormLabel>
-                                    <FormControl>
-                                        <Input {...field} onChange={(e) => field.onChange(e.target.value.toUpperCase())} placeholder="Ej: A54, Note 12..." className="h-9 rounded-lg border-slate-200 bg-white text-xs uppercase text-slate-900 placeholder:normal-case placeholder:text-slate-400 focus-visible:border-blue-500" />
-                                    </FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )} />
-                        </div>
+                        <FormField control={form.control} name="deviceModel" render={({field}) => (
+                            <FormItem className="space-y-1">
+                                <FormLabel className="flex h-4 items-center text-[11px] font-medium text-slate-500">
+                                    Detalles del equipo
+                                </FormLabel>
+                                <FormControl>
+                                    <Input
+                                        {...field}
+                                        ref={(el) => {
+                                            field.ref(el);
+                                            deviceMakeInputRef.current = el;
+                                        }}
+                                        onChange={(e) => field.onChange(e.target.value.toUpperCase())}
+                                        placeholder="Ej: Samsung Galaxy A54, iPhone 13 Pro Max, Redmi Note 12..."
+                                        className="w-full h-10 rounded-lg border-slate-200 bg-white text-xs uppercase text-slate-900 placeholder:normal-case placeholder:text-slate-400 focus-visible:border-blue-500"
+                                    />
+                                </FormControl>
+                                <FormMessage />
+                            </FormItem>
+                        )} />
                         <FormField control={form.control} name="reportedIssue" render={({field}) => (
                             <FormItem className="space-y-1">
                                 <FormLabel className="flex h-4 items-center text-[11px] font-medium text-slate-500">Falla reportada</FormLabel>

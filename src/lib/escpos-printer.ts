@@ -1167,7 +1167,7 @@ export function buildSaleEscPosPayload(props: {
       lines: [
         `CLIENTE: ${(sale.customerName || repairData.customerName || '').toUpperCase()}`,
         `TRABAJO: ${sale.repairJobId || ''}`,
-        `EQUIPO: ${repairData.deviceMake.toUpperCase()} ${repairData.deviceModel.toUpperCase()}`,
+        `EQUIPO: ${[repairData.deviceMake, repairData.deviceModel].filter(Boolean).join(' ').trim().toUpperCase()}`,
       ],
     });
   }
@@ -1343,7 +1343,7 @@ export function buildCustomerRepairEscPosPayload(props: {
     {
       title: 'DETALLES DEL EQUIPO',
       lines: [
-        `Marca/Modelo: ${repairJob.deviceMake.toUpperCase()} ${repairJob.deviceModel.toUpperCase()}`,
+        `Equipo: ${[repairJob.deviceMake, repairJob.deviceModel].filter(Boolean).join(' ').trim().toUpperCase()}`,
         `Falla: ${repairJob.reportedIssue.toUpperCase()}`,
       ],
     },
@@ -1474,7 +1474,7 @@ export function buildInternalRepairEscPosPayload(props: {
         title: 'DATOS DE SERVICIO',
         lines: [
           `CLIENTE: ${repairJob.customerName.toUpperCase()}`,
-          `EQUIPO: ${repairJob.deviceMake.toUpperCase()} ${repairJob.deviceModel.toUpperCase()}`,
+          `EQUIPO: ${[repairJob.deviceMake, repairJob.deviceModel].filter(Boolean).join(' ').trim().toUpperCase()}`,
           `FALLA: ${repairJob.reportedIssue.toUpperCase()}`,
         ],
       },
@@ -1500,7 +1500,7 @@ export function buildStickerRepairEscPosPayload(props: {
   return {
     businessName: `ID: ${repairJob.id || ''}`,
     title: repairJob.customerName.toUpperCase(),
-    subtitle: `${repairJob.deviceMake.toUpperCase()} ${repairJob.deviceModel.toUpperCase()}`,
+    subtitle: [repairJob.deviceMake, repairJob.deviceModel].filter(Boolean).join(' ').trim().toUpperCase(),
     sections: [
       {
         lines: [`FALLA: ${repairJob.reportedIssue.toUpperCase()}`],
@@ -1587,7 +1587,7 @@ export function buildBatchCustomerRepairEscPosPayload(props: {
   for (let i = 0; i < repairJobs.length; i++) {
     const job = repairJobs[i];
     const lines = [
-      `Equipo: ${job.deviceMake.toUpperCase()} ${job.deviceModel.toUpperCase()}`,
+      `Equipo: ${[job.deviceMake, job.deviceModel].filter(Boolean).join(' ').trim().toUpperCase()}`,
       `Falla: ${job.reportedIssue.toUpperCase()}`,
     ];
     if (job.reservedParts && job.reservedParts.length > 0) {

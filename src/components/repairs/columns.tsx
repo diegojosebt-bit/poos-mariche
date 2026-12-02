@@ -196,7 +196,7 @@ function RepairHistoryDialog({ repairJob, children }: { repairJob: RepairJob, ch
             <History className="w-5 h-5 text-primary" /> Historial del Trabajo
           </DialogTitle>
           <DialogDescription className="font-bold text-slate-600">
-            {repairJob.id} — {repairJob.deviceMake} {repairJob.deviceModel}
+            {repairJob.id} — {[repairJob.deviceMake, repairJob.deviceModel].filter(Boolean).join(" ").trim()}
           </DialogDescription>
         </DialogHeader>
         
@@ -1158,10 +1158,10 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
 
     const status: RepairStatus = repairJob.status;
 
-    // Estilo minimalista blanco con acento de color (Apple / Vercel)
+    // Estilo minimalista limpio en una sola pieza (Apple / Vercel)
     if (repairJob.isDeleted) {
         return (
-            <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-400 line-through whitespace-nowrap">
+            <span className="inline-flex h-7 items-center rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-400 line-through whitespace-nowrap">
                 Eliminada
             </span>
         );
@@ -1170,10 +1170,9 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
     if (status === 'Completado') {
         return (
             <span
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-700 shadow-2xs whitespace-nowrap"
+                className="inline-flex h-7 items-center rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-700 shadow-2xs whitespace-nowrap"
                 title="Pagado y entregado al cliente"
             >
-                <Check className="h-3 w-3 shrink-0 text-emerald-600" strokeWidth={2.5} />
                 Entregado
             </span>
         );
@@ -1182,10 +1181,9 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
     if (status === 'Garantía') {
         return (
             <span
-                className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 shadow-2xs whitespace-nowrap"
+                className="inline-flex h-7 items-center rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-700 shadow-2xs whitespace-nowrap"
                 title="Orden en garantía"
             >
-                <ShieldCheck className="h-3 w-3 shrink-0 text-indigo-600" />
                 Garantía
             </span>
         );
@@ -1201,24 +1199,24 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
                     disabled={isUpdating}
                     title="Marcar como entregado"
                     aria-label="Por entregar"
-                    className="inline-flex h-6 items-center justify-center gap-1 rounded-md bg-blue-600 px-2 text-[11px] font-medium text-white shadow-sm transition-all duration-150 hover:bg-blue-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex h-7 items-center justify-center gap-1.5 rounded-lg border border-blue-600 bg-blue-600 px-2.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-blue-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap"
                 >
+                    <span>Por entregar</span>
+                    <span aria-hidden="true" className="h-3.5 w-[1.5px] shrink-0 rounded-full bg-white/45" />
                     {isUpdating ? (
                         <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                     ) : (
                         <PackageCheck className="h-3.5 w-3.5 shrink-0" />
                     )}
-                    Por entregar
                 </button>
             );
         }
 
         return (
             <span
-                className="inline-flex items-center gap-1.5 rounded-full border border-rose-200/90 bg-rose-50/70 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 shadow-2xs whitespace-nowrap"
+                className="inline-flex h-7 items-center rounded-lg border border-rose-200/90 bg-rose-50/80 px-2.5 text-xs font-semibold text-rose-700 shadow-2xs whitespace-nowrap"
                 title="Saldo deudor pendiente de cobro"
             >
-                <Clock className="h-3 w-3 shrink-0 text-rose-600" />
                 Deudor
             </span>
         );
@@ -1226,18 +1224,18 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
 
     if (status === 'Listo') {
         return (
-            <div className="flex flex-wrap items-center justify-start gap-1.5">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 whitespace-nowrap">
-                    <Check className="h-3 w-3 shrink-0 text-emerald-600" strokeWidth={2.5} />
+            <div className="inline-flex items-center overflow-hidden rounded-lg border border-emerald-300/90 bg-emerald-50 text-xs font-semibold text-emerald-700 shadow-2xs">
+                <span className="inline-flex h-7 items-center px-2.5 whitespace-nowrap">
                     Listo
                 </span>
+                <span aria-hidden="true" className="h-4 w-[1.5px] shrink-0 rounded-full bg-emerald-400/80" />
                 <button
                     type="button"
                     onClick={() => handleStatusChange('Completado')}
                     disabled={isUpdating}
                     title={hasPendingDebt ? "Hay saldo pendiente; se solicitará cobrarlo antes de entregar" : "Entregar equipo al cliente"}
                     aria-label="Entregar equipo"
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-emerald-600 text-white shadow-sm transition-all duration-150 hover:bg-emerald-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex h-7 items-center justify-center px-2.5 text-emerald-700 transition-colors hover:bg-emerald-100/80 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                     {isUpdating ? (
                         <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
@@ -1251,26 +1249,26 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
 
     if (status === 'Pendiente') {
         return (
-            <div className="flex flex-wrap items-center justify-start gap-1.5">
+            <div className="inline-flex items-center overflow-hidden rounded-lg border border-amber-300/90 bg-amber-50 text-xs font-semibold text-amber-800 shadow-2xs">
                 <span
-                    className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 whitespace-nowrap"
+                    className="inline-flex h-7 items-center px-2.5 whitespace-nowrap"
                     title="Equipo recibido en el taller"
                 >
-                    <Clock className="h-3 w-3 shrink-0" />
                     En taller
                 </span>
+                <span aria-hidden="true" className="h-4 w-[1.5px] shrink-0 rounded-full bg-amber-400/85" />
                 <button
                     type="button"
                     onClick={() => handleStatusChange('En reparación')}
                     disabled={isUpdating}
                     title="Marcar el equipo en reparación"
                     aria-label="Marcar en reparación"
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-blue-600 text-white shadow-sm transition-all duration-150 hover:bg-blue-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex h-7 items-center justify-center px-2.5 text-amber-800 transition-colors hover:bg-amber-100/80 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                     {isUpdating ? (
                         <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                     ) : (
-                        <Wrench className="h-3.5 w-3.5 shrink-0" strokeWidth={2.4} />
+                        <Wrench className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} />
                     )}
                 </button>
             </div>
@@ -1279,26 +1277,26 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
 
     if (status === 'En reparación' || status === 'Pagado') {
         return (
-            <div className="flex flex-wrap items-center justify-start gap-1.5">
+            <div className="inline-flex items-center overflow-hidden rounded-lg border border-blue-300/90 bg-blue-50 text-xs font-semibold text-blue-700 shadow-2xs">
                 <span
-                    className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700 whitespace-nowrap"
+                    className="inline-flex h-7 items-center px-2.5 whitespace-nowrap"
                     title="Equipo en proceso de reparación"
                 >
-                    <Clock className="h-3 w-3 shrink-0" />
                     En reparación
                 </span>
+                <span aria-hidden="true" className="h-4 w-[1.5px] shrink-0 rounded-full bg-blue-400/80" />
                 <button
                     type="button"
                     onClick={() => handleStatusChange('Listo')}
                     disabled={isUpdating}
                     title="Marcar el equipo como listo para retirar"
                     aria-label="Marcar Listo"
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-blue-600 text-white shadow-sm transition-all duration-150 hover:bg-blue-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex h-7 items-center justify-center px-2.5 text-blue-700 transition-colors hover:bg-blue-100/80 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                     {isUpdating ? (
                         <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                     ) : (
-                        <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2.6} />
+                        <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} />
                     )}
                 </button>
             </div>
@@ -1307,10 +1305,9 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
 
     return (
         <span
-            className="inline-flex items-center gap-1.5 rounded-full border border-rose-200/90 bg-rose-50/70 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 shadow-2xs whitespace-nowrap"
-            title="Saldo deudor pendiente de cobro"
+            className="inline-flex h-7 items-center rounded-lg border border-amber-300/90 bg-amber-50 px-2.5 text-xs font-semibold text-amber-800 shadow-2xs whitespace-nowrap"
+            title="Equipo recibido en el taller"
         >
-            <Clock className="h-3 w-3 shrink-0 text-rose-600" />
             En taller
         </span>
     );
@@ -1335,7 +1332,11 @@ export const columns: ColumnDef<RepairJob>[] = [
   {
     accessorKey: "device",
     header: "Dispositivo",
-    cell: ({ row }) => <span className="uppercase text-xs">{row.original.deviceMake} {row.original.deviceModel}</span>,
+    cell: ({ row }) => (
+      <span className="uppercase text-xs">
+        {[row.original.deviceMake, row.original.deviceModel].filter(Boolean).join(" ").trim()}
+      </span>
+    ),
   },
   {
     accessorKey: "status",
@@ -1359,8 +1360,21 @@ export const columns: ColumnDef<RepairJob>[] = [
     header: () => <div className="text-right">Total</div>,
     cell: function Cell({ row }) {
       const { format, getSymbol } = useCurrency();
-      const amount = parseFloat(row.getValue("estimatedCost"))
-      return <div className="text-right font-black text-xs">{getSymbol()}{format(amount)}</div>
+      const estimated = Number(row.original.estimatedCost || 0);
+      const amountPaid = Number(row.original.amountPaid || 0);
+      const remaining = Math.max(0, estimated - amountPaid);
+      const hasDebt = !row.original.isDeleted && remaining > 0.009 && !row.original.isPaid;
+
+      return (
+        <div
+          className={cn(
+            "text-right text-xs tabular-nums whitespace-nowrap",
+            hasDebt ? "text-rose-700 font-bold" : "text-slate-900 font-semibold"
+          )}
+        >
+          {getSymbol()}{format(estimated)}
+        </div>
+      );
     },
   },
    {
@@ -1369,8 +1383,25 @@ export const columns: ColumnDef<RepairJob>[] = [
     header: () => <div className="text-right">Pagado</div>,
     cell: function Cell({ row }) {
       const { format, getSymbol } = useCurrency();
-      const amount = parseFloat(String(row.getValue("amountPaid") || 0))
-      return <div className="text-right font-medium text-green-600 text-xs">{getSymbol()}{format(amount)}</div>
+      const estimated = Number(row.original.estimatedCost || 0);
+      const amountPaid = Number(row.original.amountPaid || 0);
+      const remaining = Math.max(0, estimated - amountPaid);
+      const hasDebt = !row.original.isDeleted && remaining > 0.009 && !row.original.isPaid;
+
+      return (
+        <div
+          className={cn(
+            "text-right text-xs tabular-nums whitespace-nowrap",
+            amountPaid <= 0
+              ? "text-slate-400 font-medium"
+              : hasDebt
+                ? "text-amber-700 font-semibold"
+                : "text-blue-700 font-semibold"
+          )}
+        >
+          {getSymbol()}{format(amountPaid)}
+        </div>
+      );
     },
   },
   {
@@ -1378,26 +1409,26 @@ export const columns: ColumnDef<RepairJob>[] = [
     header: () => <div className="text-right">Saldo Deudor</div>,
     cell: function Cell({ row }) {
       const { format, getSymbol } = useCurrency();
-      const estimated = parseFloat(String(row.original.estimatedCost || 0));
-      const paid = parseFloat(String(row.original.amountPaid || 0));
-      const debt = Math.max(0, estimated - paid);
-      const isPaid = row.original.isPaid || debt <= 0.009;
+      const estimated = Number(row.original.estimatedCost || 0);
+      const amountPaid = Number(row.original.amountPaid || 0);
+      const remaining = Math.max(0, estimated - amountPaid);
+      const hasDebt = remaining > 0.009 && !row.original.isPaid;
 
-      if (isPaid || debt <= 0.009) {
+      if (!hasDebt) {
         return (
           <div className="text-right">
-            <Badge variant="outline" className="text-[10px] bg-green-50 text-green-700 border-green-200 font-semibold">
+            <span className="inline-flex items-center rounded-md border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 tabular-nums whitespace-nowrap">
               $0.00 Al día
-            </Badge>
+            </span>
           </div>
         );
       }
 
       return (
         <div className="text-right flex items-center justify-end gap-1">
-          <Lock className="w-3 h-3 text-destructive" />
-          <span className="font-bold text-destructive text-xs">
-            {getSymbol()}{format(debt)}
+          <Lock className="w-3 h-3 text-rose-600 shrink-0" />
+          <span className="text-rose-600 font-semibold text-xs tabular-nums whitespace-nowrap">
+            {getSymbol()}{format(remaining)}
           </span>
         </div>
       );

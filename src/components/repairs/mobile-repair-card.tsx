@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Lock } from "lucide-react";
 
 import type { RepairJob, RepairStatus } from "@/lib/types";
 import { useCurrency } from "@/hooks/use-currency";
@@ -25,17 +25,17 @@ export function MobileRepairCard({ job, table }: MobileRepairCardProps) {
   const { profile } = useDashboardStore();
   const [expanded, setExpanded] = useState(false);
 
-  const estimated = parseFloat(String(job.estimatedCost || 0)) || 0;
-  const paid = parseFloat(String(job.amountPaid || 0)) || 0;
-  const debt = Math.max(0, estimated - paid);
-  const hasDebt = debt > 0.009;
-  const isUpToDate = job.isPaid || !hasDebt;
+  const estimated = Number(job.estimatedCost || 0);
+  const amountPaid = Number(job.amountPaid || 0);
+  const remaining = Math.max(0, estimated - amountPaid);
+  const isDeleted = job.isDeleted === true;
+  const hasDebt = !isDeleted && remaining > 0.009 && !job.isPaid;
+  const isUpToDate = !hasDebt;
   const isDelivered = job.status === "Completado";
   const isReady = job.status === "Listo";
   const isInRepair = job.status === "En reparación" || job.status === "Pagado";
   const isWarranty = job.status === "Garantía";
   const isPending = job.status === "Pendiente";
-  const isDeleted = job.isDeleted === true;
   const trackingFlowEnabled = profile?.showRepairQr !== false;
   const deviceLabel =
     [job.deviceMake, job.deviceModel].filter(Boolean).join(" ") || "Sin equipo";
@@ -88,13 +88,20 @@ export function MobileRepairCard({ job, table }: MobileRepairCardProps) {
   const secondaryAmount = currency === "Bs"
     ? `Bs ${format(estimated * (bcvRate || 1))}`
     : hasDebt
-      ? `Saldo $${format(debt)}`
+      ? `Saldo $${format(remaining)}`
       : "Pagado";
 
   const toggle = () => setExpanded((value) => !value);
 
   return (
-    <article className="overflow-hidden rounded-xl border border-slate-200/80 bg-white p-3 shadow-2xs space-y-2.5">
+    <article
+      className={cn(
+        "overflow-hidden rounded-xl border p-3 shadow-2xs space-y-2.5 transition-colors",
+        hasDebt
+          ? "border-rose-300 border-l-4 border-l-rose-600 bg-rose-100/70"
+          : "border-slate-200/80 bg-white",
+      )}
+    >
       <div
         role="button"
         tabIndex={0}
@@ -121,7 +128,12 @@ export function MobileRepairCard({ job, table }: MobileRepairCardProps) {
 
         <div className="shrink-0 text-right">
           <div className="flex items-center justify-end gap-1">
-            <p className="whitespace-nowrap text-sm font-bold text-slate-900 tabular-nums">
+            <p
+              className={cn(
+                "whitespace-nowrap text-sm tabular-nums",
+                hasDebt ? "text-rose-700 font-bold" : "text-slate-900 font-semibold",
+              )}
+            >
               ${format(estimated)}
             </p>
             <ChevronDown
@@ -135,7 +147,7 @@ export function MobileRepairCard({ job, table }: MobileRepairCardProps) {
           <p
             className={cn(
               "whitespace-nowrap text-[11px] tabular-nums",
-              hasDebt ? "text-rose-600" : "text-slate-500",
+              hasDebt ? "text-rose-600 font-semibold" : "text-slate-500",
             )}
           >
             {secondaryAmount}
@@ -191,26 +203,44 @@ export function MobileRepairCard({ job, table }: MobileRepairCardProps) {
               <dl className="grid grid-cols-3 gap-2 text-xs">
                 <div>
                   <dt className="text-[11px] text-slate-500">Total</dt>
-                  <dd className="font-medium tabular-nums text-slate-900">
+                  <dd
+                    className={cn(
+                      "tabular-nums",
+                      hasDebt ? "text-rose-700 font-bold" : "text-slate-900 font-semibold",
+                    )}
+                  >
                     {getSymbol()}{format(estimated)}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-[11px] text-slate-500">Pagado</dt>
-                  <dd className="font-medium tabular-nums text-emerald-700">
-                    {getSymbol()}{format(paid)}
+                  <dd
+                    className={cn(
+                      "tabular-nums",
+                      amountPaid <= 0
+                        ? "text-slate-400 font-medium"
+                        : hasDebt
+                          ? "text-amber-700 font-semibold"
+                          : "text-blue-700 font-semibold",
+                    )}
+                  >
+                    {getSymbol()}{format(amountPaid)}
                   </dd>
                 </div>
                 <div className="text-right">
                   <dt className="text-[11px] text-slate-500">Saldo</dt>
-                  <dd
-                    className={cn(
-                      "font-medium tabular-nums",
-                      isUpToDate ? "text-emerald-700" : "text-rose-600",
-                    )}
-                  >
-                    {isUpToDate ? "Al día" : `${getSymbol()}${format(debt)}`}
-                  </dd>
+                  {hasDebt ? (
+                    <dd className="inline-flex items-center justify-end gap-1 text-rose-600 font-semibold tabular-nums">
+                      <Lock className="h-3 w-3 shrink-0" />
+                      <span>{getSymbol()}{format(remaining)}</span>
+                    </dd>
+                  ) : (
+                    <dd className="mt-0.5">
+                      <span className="inline-flex items-center rounded-md border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 tabular-nums whitespace-nowrap">
+                        $0.00 Al día
+                      </span>
+                    </dd>
+                  )}
                 </div>
               </dl>
             )}

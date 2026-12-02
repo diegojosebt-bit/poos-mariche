@@ -114,8 +114,12 @@ function buildCustomerLabel(customerName: string | undefined): string {
 }
 
 function buildDeviceLabel(repairJob: RepairJob): string {
-  const label = `${repairJob.deviceMake || ""} ${repairJob.deviceModel || ""}`.trim();
-  return label || "Equipo";
+  const brand = String(repairJob.deviceMake || "").trim();
+  const model = String(repairJob.deviceModel || "").trim();
+  if (!brand) return model || "Equipo";
+  if (!model) return brand;
+  if (model.toLowerCase().startsWith(brand.toLowerCase())) return model;
+  return `${brand} ${model}`.trim();
 }
 
 /**
