@@ -143,7 +143,7 @@ function ManualPartDialog({ onAdd, open, onOpenChange }: { onAdd: (part: any) =>
 
         onAdd({
             productId: `manual-${Date.now()}`,
-            productName: description.toUpperCase(),
+            productName: description.trim(),
             quantity: 1,
             costPrice: parseFloat(cost) || 0,
             manualPrice: parseFloat(priceBcv) || 0,
@@ -197,9 +197,9 @@ function ManualPartDialog({ onAdd, open, onOpenChange }: { onAdd: (part: any) =>
                             <Input
                                 id="manual-part-description"
                                 value={description}
-                                onChange={(e) => setDescription(e.target.value.toUpperCase())}
+                                onChange={(e) => setDescription(e.target.value)}
                                 placeholder="Ej: Cambio de flex, pantalla..."
-                                className="h-9 rounded-lg border-slate-200 bg-white text-xs font-medium uppercase text-slate-900 placeholder:normal-case placeholder:font-normal placeholder:text-slate-400 focus-visible:border-blue-500"
+                                className="h-9 rounded-lg border-slate-200 bg-white text-xs font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus-visible:border-blue-500"
                                 autoFocus
                                 autoComplete="off"
                             />
@@ -485,7 +485,7 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
         const current = form.getValues();
         const updates: Record<string, string> = {};
         if (!current.customerName?.trim() && data.customerName) {
-          updates.customerName = String(data.customerName).toUpperCase();
+          updates.customerName = String(data.customerName);
         }
         if (!current.customerPhone?.trim() && data.customerPhone) {
           const normalizedPhone = normalizeWhatsAppPhone(data.customerPhone);
@@ -494,7 +494,7 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
             : sanitizePhoneInput(String(data.customerPhone));
         }
         if (!current.customerAddress?.trim() && data.customerAddress) {
-          updates.customerAddress = String(data.customerAddress).toUpperCase();
+          updates.customerAddress = String(data.customerAddress);
         }
 
         Object.entries(updates).forEach(([field, value]) => {
@@ -523,14 +523,14 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
   const handleApplyCustomerData = () => {
     if (lookedUpCustomer) {
         const normalizedPhone = normalizeWhatsAppPhone(lookedUpCustomer.customerPhone);
-        form.setValue("customerName", lookedUpCustomer.customerName.toUpperCase());
+        form.setValue("customerName", lookedUpCustomer.customerName);
         form.setValue(
           "customerPhone",
           normalizedPhone.valid
             ? normalizedPhone.digits
             : sanitizePhoneInput(String(lookedUpCustomer.customerPhone || "")),
         );
-        form.setValue("customerAddress", (lookedUpCustomer.customerAddress || "").toUpperCase());
+        form.setValue("customerAddress", lookedUpCustomer.customerAddress || "");
         toast({ title: "Datos cargados" });
     }
   };
@@ -625,7 +625,7 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
       } else {
           form.setValue('reservedParts', [...reservedParts, { 
               productId: freshProduct.id!, 
-              productName: freshProduct.name.toUpperCase(), 
+              productName: freshProduct.name, 
               quantity: 1, costPrice: freshProduct.costPrice, 
               isPromo: false, isWarranty: false, isManual: false, isConsumed: false 
           }]);
@@ -990,7 +990,7 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
                                 <FormItem className="space-y-1">
                                     <FormLabel className="flex h-4 items-center text-[11px] font-medium text-slate-500">Cédula / RIF</FormLabel>
                                     <FormControl>
-                                        <Input {...field} onChange={(e) => field.onChange(e.target.value.toUpperCase())} placeholder="V-12345678" className="h-9 rounded-lg border-slate-200 bg-white font-mono text-xs uppercase text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus-visible:border-blue-500" />
+                                        <Input {...field} onChange={field.onChange} placeholder="V-12345678" className="h-9 rounded-lg border-slate-200 bg-white font-mono text-xs text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus-visible:border-blue-500" />
                                     </FormControl>
                                     <FormMessage />
                                 </FormItem>
@@ -1021,7 +1021,7 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
                             <FormItem className="space-y-1">
                                 <FormLabel className="flex h-4 items-center text-[11px] font-medium text-slate-500">Nombre completo</FormLabel>
                                 <FormControl>
-                                    <Input {...field} onChange={(e) => field.onChange(e.target.value.toUpperCase())} placeholder="Ej: Juan Pérez" className="h-9 rounded-lg border-slate-200 bg-white text-xs font-medium uppercase text-slate-900 placeholder:normal-case placeholder:font-normal placeholder:text-slate-400 focus-visible:border-blue-500" />
+                                    <Input {...field} onChange={field.onChange} placeholder="Ej: Juan Pérez" className="h-9 rounded-lg border-slate-200 bg-white text-xs font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus-visible:border-blue-500" />
                                 </FormControl>
                                 <FormMessage />
                             </FormItem>
@@ -1046,9 +1046,9 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
                                             field.ref(el);
                                             deviceMakeInputRef.current = el;
                                         }}
-                                        onChange={(e) => field.onChange(e.target.value.toUpperCase())}
+                                        onChange={field.onChange}
                                         placeholder="Ej: Samsung Galaxy A54, iPhone 13 Pro Max, Redmi Note 12..."
-                                        className="w-full h-10 rounded-lg border-slate-200 bg-white text-xs uppercase text-slate-900 placeholder:normal-case placeholder:text-slate-400 focus-visible:border-blue-500"
+                                        className="w-full h-10 rounded-lg border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus-visible:border-blue-500"
                                     />
                                 </FormControl>
                                 <FormMessage />
@@ -1058,7 +1058,7 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
                             <FormItem className="space-y-1">
                                 <FormLabel className="flex h-4 items-center text-[11px] font-medium text-slate-500">Falla reportada</FormLabel>
                                 <FormControl>
-                                    <Input {...field} onChange={(e) => field.onChange(e.target.value.toUpperCase())} placeholder="Ej: Pantalla rota, no carga..." className="h-9 rounded-lg border-slate-200 bg-white text-xs uppercase text-slate-900 placeholder:normal-case placeholder:text-slate-400 focus-visible:border-blue-500" />
+                                    <Input {...field} onChange={field.onChange} placeholder="Ej: Pantalla rota, no carga..." className="h-9 rounded-lg border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus-visible:border-blue-500" />
                                 </FormControl>
                                 {!isReadOnly && suggestedIssues.length > 0 && (
                                     <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pt-1 sm:flex-wrap">
@@ -1068,7 +1068,7 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
                                                 <button
                                                     key={issue}
                                                     type="button"
-                                                    onClick={() => field.onChange(issue.toUpperCase())}
+                                                    onClick={() => field.onChange(issue)}
                                                     className={cn(
                                                         "shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors",
                                                         active

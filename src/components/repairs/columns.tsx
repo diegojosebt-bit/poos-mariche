@@ -1327,7 +1327,7 @@ export const columns: ColumnDef<RepairJob>[] = [
         <ArrowUpDown className="ml-2 h-4 w-4" />
       </Button>
     ),
-    cell: ({ row }) => <div className="font-medium uppercase text-xs">{row.getValue("customerName")}</div>
+    cell: ({ row }) => <div className="font-medium text-xs">{row.getValue("customerName")}</div>
   },
   {
     accessorKey: "device",

@@ -102,13 +102,13 @@ function CustomerDialog({ onSave, currentName, currentID }: { onSave: (name: str
 
     const handleApplyCustomerData = () => {
         if (foundCustomer) {
-            setName(foundCustomer.toUpperCase());
+            setName(foundCustomer);
             toast({ title: "Datos cargados", description: `Se aplicó el nombre guardado para el ID ${id}` });
         }
     };
 
     const handleSave = () => {
-        onSave(name.toUpperCase().trim(), id.toUpperCase().trim());
+        onSave(name.trim(), id.trim());
         setOpen(false);
     };
 
@@ -152,12 +152,12 @@ function CustomerDialog({ onSave, currentName, currentID }: { onSave: (name: str
                             name="mm-customer-id"
                             autoComplete="off"
                             autoCorrect="off"
-                            autoCapitalize="characters"
+                            autoCapitalize="none"
                             spellCheck={false}
                             value={id} 
-                            onChange={(e) => setId(e.target.value.toUpperCase())} 
+                            onChange={(e) => setId(e.target.value)} 
                             placeholder="Ej: V-12345678" 
-                            className="h-10 sm:h-9 uppercase font-mono text-xs rounded-lg bg-white border-slate-200 text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 focus-visible:border-blue-500" 
+                            className="h-10 sm:h-9 font-mono text-xs rounded-lg bg-white border-slate-200 text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 focus-visible:border-blue-500" 
                         />
                     </div>
 
@@ -180,15 +180,15 @@ function CustomerDialog({ onSave, currentName, currentID }: { onSave: (name: str
                             name="mm-customer-name"
                             autoComplete="off"
                             autoCorrect="off"
-                            autoCapitalize="characters"
+                            autoCapitalize="none"
                             spellCheck={false}
                             value={name} 
-                            onChange={(e) => setName(e.target.value.toUpperCase())} 
+                            onChange={(e) => setName(e.target.value)} 
                             onKeyDown={(e) => {
                                 if (e.key === 'Enter' && (id.trim() || name.trim())) handleSave();
                             }}
                             placeholder="Ej: Juan Pérez" 
-                            className="h-10 sm:h-9 uppercase text-xs rounded-lg bg-white border-slate-200 text-slate-900 placeholder:normal-case placeholder:text-slate-400 focus-visible:border-blue-500" 
+                            className="h-10 sm:h-9 text-xs rounded-lg bg-white border-slate-200 text-slate-900 placeholder:normal-case placeholder:text-slate-400 focus-visible:border-blue-500" 
                         />
                     </div>
                 </div>
@@ -255,14 +255,14 @@ function PreCheckoutCustomerDialog({
 
     const handleApplyCustomerData = () => {
         if (foundCustomer) {
-            setName(foundCustomer.toUpperCase());
+            setName(foundCustomer);
             toast({ title: "Datos cargados", description: `Se aplicó el nombre guardado para el ID ${id}` });
         }
     };
 
     const handleSaveAndPay = () => {
         if (!id.trim() && !name.trim()) return;
-        onAssignAndContinue(name.toUpperCase().trim(), id.toUpperCase().trim());
+        onAssignAndContinue(name.trim(), id.trim());
     };
 
     return (
@@ -325,13 +325,13 @@ function PreCheckoutCustomerDialog({
                                     name="mm-precheckout-customer-id"
                                     autoComplete="off"
                                     autoCorrect="off"
-                                    autoCapitalize="characters"
+                                    autoCapitalize="none"
                                     spellCheck={false}
                                     autoFocus
                                     value={id}
-                                    onChange={(e) => setId(e.target.value.toUpperCase())}
+                                    onChange={(e) => setId(e.target.value)}
                                     placeholder="Ej: V-12345678"
-                                    className="h-10 sm:h-9 uppercase font-mono text-xs rounded-lg bg-white border-slate-200 text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 focus-visible:border-blue-500"
+                                    className="h-10 sm:h-9 font-mono text-xs rounded-lg bg-white border-slate-200 text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 focus-visible:border-blue-500"
                                 />
                             </div>
 
@@ -354,17 +354,17 @@ function PreCheckoutCustomerDialog({
                                     name="mm-precheckout-customer-name"
                                     autoComplete="off"
                                     autoCorrect="off"
-                                    autoCapitalize="characters"
+                                    autoCapitalize="none"
                                     spellCheck={false}
                                     value={name}
-                                    onChange={(e) => setName(e.target.value.toUpperCase())}
+                                    onChange={(e) => setName(e.target.value)}
                                     onKeyDown={(e) => {
                                         if (e.key === 'Enter' && (id.trim() || name.trim())) {
                                             handleSaveAndPay();
                                         }
                                     }}
                                     placeholder="Ej: Juan Pérez"
-                                    className="h-10 sm:h-9 uppercase text-xs rounded-lg bg-white border-slate-200 text-slate-900 placeholder:normal-case placeholder:text-slate-400 focus-visible:border-blue-500"
+                                    className="h-10 sm:h-9 text-xs rounded-lg bg-white border-slate-200 text-slate-900 placeholder:normal-case placeholder:text-slate-400 focus-visible:border-blue-500"
                                 />
                             </div>
                         </div>

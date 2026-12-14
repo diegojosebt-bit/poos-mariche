@@ -236,11 +236,11 @@ export function ProductFormDialog({ product, children, productCount = 0, isOpen,
             };
             form.reset({
               ...product,
-              name: (product.name || "").toUpperCase(),
+              name: product.name || "",
               category: formatCategoryName(product.category) || "General",
-              sku: (product.sku || "").toUpperCase(),
+              sku: product.sku || "",
               customMargin: String(product.customMargin || 0),
-              compatibleModels: product.compatibleModels?.join(", ").toUpperCase() || "",
+              compatibleModels: product.compatibleModels?.join(", ") || "",
             });
         } else {
             initialStockRef.current = null;
@@ -276,7 +276,7 @@ export function ProductFormDialog({ product, children, productCount = 0, isOpen,
     setIsSubmitting(true);
     try {
         const cat = formatCategoryName(values.category) || "General";
-        const modelsArray = values.compatibleModels ? values.compatibleModels.split(',').map(s => s.trim().toUpperCase()).filter(Boolean) : [];
+        const modelsArray = values.compatibleModels ? values.compatibleModels.split(',').map(s => s.trim()).filter(Boolean) : [];
         
         const searchKeywords = generateSearchKeywords(values.name, values.sku, cat, modelsArray);
         const searchTokens = buildSearchTokens([
@@ -290,9 +290,9 @@ export function ProductFormDialog({ product, children, productCount = 0, isOpen,
 
         const finalValues = {
             ...values,
-            name: values.name.toUpperCase().trim(),
+            name: values.name.trim(),
             category: cat,
-            sku: values.sku.toUpperCase().trim(),
+            sku: values.sku.trim(),
             compatibleModels: modelsArray,
             searchKeywords,
             searchTokens,
@@ -439,8 +439,8 @@ export function ProductFormDialog({ product, children, productCount = 0, isOpen,
                             <Input
                                 {...field}
                                 placeholder="Ej: Cable USB-C Carga Rápida 1m"
-                                onChange={(e) => field.onChange(e.target.value.toUpperCase())}
-                                className="h-9 rounded-lg border-slate-200 bg-white text-xs font-medium uppercase text-slate-900 placeholder:normal-case placeholder:font-normal placeholder:text-slate-400 focus-visible:border-blue-500 focus-visible:ring-blue-500/20"
+                                onChange={field.onChange}
+                                className="h-9 rounded-lg border-slate-200 bg-white text-xs font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus-visible:border-blue-500 focus-visible:ring-blue-500/20"
                             />
                         </FormControl>
                         <FormMessage />
@@ -555,7 +555,7 @@ export function ProductFormDialog({ product, children, productCount = 0, isOpen,
                             <FormControl>
                                 <Input
                                     {...field}
-                                    className="h-9 rounded-lg border-slate-200 bg-white font-mono text-xs uppercase text-slate-800 focus-visible:border-blue-500"
+                                    className="h-9 rounded-lg border-slate-200 bg-white font-mono text-xs text-slate-800 focus-visible:border-blue-500"
                                 />
                             </FormControl>
                             <FormMessage />
@@ -587,8 +587,8 @@ export function ProductFormDialog({ product, children, productCount = 0, isOpen,
                                 <Input
                                     {...field}
                                     placeholder="Ej: Samsung A14, Redmi Note 12"
-                                    onChange={(e) => field.onChange(e.target.value.toUpperCase())}
-                                    className="h-9 rounded-lg border-slate-200 bg-white text-xs uppercase text-slate-800 placeholder:normal-case placeholder:text-slate-400 focus-visible:border-blue-500"
+                                    onChange={field.onChange}
+                                    className="h-9 rounded-lg border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus-visible:border-blue-500"
                                 />
                             </FormControl>
                         </FormItem>

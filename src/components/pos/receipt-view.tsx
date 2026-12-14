@@ -57,7 +57,7 @@ export function ReceiptView({ sale, currency, businessName, profile, repairData 
                 )}
                 <h3 className="business-name bold-header" style={{ fontSize: '12pt' }}>{businessName || 'COBRANZA ONLINE'}</h3>
                 {showInfo && profile?.businessRIF && (
-                    <p className="meta-info font-bold">RIF: {profile.businessRIF.toUpperCase()}</p>
+                    <p className="meta-info font-bold">RIF: {profile.businessRIF}</p>
                 )}
                 {showInfo && profile?.businessAddress && (
                     <p className="meta-info text-[7pt] italic leading-tight">{profile.businessAddress}</p>
@@ -71,7 +71,7 @@ export function ReceiptView({ sale, currency, businessName, profile, repairData 
             {(sale.customerName || sale.customerID) && !isRepairReceipt && (
                 <div className="customer-info-section mb-2 border-y py-1 text-center">
                     <p className="section-subtitle">CLIENTE</p>
-                    {sale.customerName && <p className="meta-info bold-header">{sale.customerName.toUpperCase()}</p>}
+                    {sale.customerName && <p className="meta-info bold-header">{sale.customerName}</p>}
                     {sale.customerID && <p className="meta-info font-bold">C.I./RIF: {sale.customerID}</p>}
                 </div>
             )}
@@ -79,9 +79,9 @@ export function ReceiptView({ sale, currency, businessName, profile, repairData 
             {isRepairReceipt && (
                 <div className="repair-info-section mb-2 border-y py-1">
                     <p className="section-subtitle text-center">DATOS DEL SERVICIO</p>
-                    <p className="meta-info"><span className="bold-header">CLIENTE:</span> {sale.customerName?.toUpperCase() || repairData.customerName.toUpperCase()}</p>
+                    <p className="meta-info"><span className="bold-header">CLIENTE:</span> {sale.customerName || repairData.customerName}</p>
                     <p className="meta-info"><span className="bold-header">TRABAJO:</span> {sale.repairJobId}</p>
-                    <p className="meta-info"><span className="bold-header">EQUIPO:</span> {repairData.deviceMake.toUpperCase()} {repairData.deviceModel.toUpperCase()}</p>
+                    <p className="meta-info"><span className="bold-header">EQUIPO:</span> {repairData.deviceMake} {repairData.deviceModel}</p>
                 </div>
             )}
 
@@ -231,7 +231,7 @@ const printReceiptViaBrowser = (props: ReceiptViewProps, onError: (message: stri
                         }
                         .meta-info { font-size: 7pt; margin: 1px 0; }
                         .flex-row-between { display: flex; justify-content: space-between; align-items: baseline; }
-                        .item-name { text-transform: uppercase; padding-right: 4px; }
+                        .item-name { padding-right: 4px; }
                         .section-subtitle { font-size: 7pt; font-weight: bold; text-transform: uppercase; margin-bottom: 2px; }
                         .total-row { border-top: 1px solid #000; padding-top: 2px; }
                         .footer-section { border-top: 1px solid #000; margin-top: 10px; }

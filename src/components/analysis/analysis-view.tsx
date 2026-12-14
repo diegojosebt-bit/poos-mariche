@@ -432,7 +432,7 @@ export function AnalysisView({
                                             <TableRow key={p.id} className="hover:bg-green-50/20 transition-colors">
                                                 <TableCell className="py-4 pl-6">
                                                     <div className="flex flex-col">
-                                                        <span className="font-black text-xs uppercase text-slate-800 line-clamp-1">{p.name}</span>
+                                                        <span className="font-black text-xs text-slate-800 line-clamp-1">{p.name}</span>
                                                         <span className="text-[9px] text-muted-foreground font-bold uppercase">{p.category}</span>
                                                     </div>
                                                 </TableCell>
@@ -504,7 +504,7 @@ export function AnalysisView({
                                             <TableRow key={p.id} className="hover:bg-slate-50 transition-colors">
                                                 <TableCell className="py-4 pl-6">
                                                     <div className="flex flex-col">
-                                                        <span className="font-black text-xs uppercase text-slate-800 line-clamp-1">{p.name}</span>
+                                                        <span className="font-black text-xs text-slate-800 line-clamp-1">{p.name}</span>
                                                         <span className="text-[9px] text-muted-foreground font-bold uppercase">{p.category}</span>
                                                     </div>
                                                 </TableCell>
@@ -577,7 +577,7 @@ export function AnalysisView({
                                             <TableRow key={p.id} className="hover:bg-red-50/20 transition-colors">
                                                 <TableCell className="py-4 pl-6">
                                                     <div className="flex flex-col">
-                                                        <span className="font-black text-xs uppercase text-slate-800 line-clamp-1">{p.name}</span>
+                                                        <span className="font-black text-xs text-slate-800 line-clamp-1">{p.name}</span>
                                                         <span className="text-[9px] text-muted-foreground font-bold uppercase">{p.category}</span>
                                                     </div>
                                                 </TableCell>

@@ -98,7 +98,7 @@ export function CustomItemDialog({ onAddCustomItem, trigger }: CustomItemDialogP
     if (!name.trim() || !hasPrice) return;
 
     onAddCustomItem(
-      name.trim().toUpperCase(),
+      name.trim(),
       Number(priceUsd.toFixed(6)),
       Number(costUsd.toFixed(2)),
     );
@@ -140,8 +140,8 @@ export function CustomItemDialog({ onAddCustomItem, trigger }: CustomItemDialogP
               spellCheck={false}
               placeholder="EJ: CABLE GENÉRICO, LIMPIEZA..."
               value={name}
-              onChange={(e) => setName(e.target.value.toUpperCase())}
-              className="uppercase h-10 bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus-visible:border-blue-500 shadow-2xs"
+              onChange={(e) => setName(e.target.value)}
+              className="h-10 bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus-visible:border-blue-500 shadow-2xs"
             />
           </div>
 

@@ -967,9 +967,9 @@ function AddFiadoDialog({ children, onAdded, isOpen, setIsOpen, existingFiados }
                                     autoComplete="off"
                                     spellCheck={false}
                                     value={customerID}
-                                    onChange={(e) => setCustomerID(e.target.value.toUpperCase())}
+                                    onChange={(e) => setCustomerID(e.target.value)}
                                     placeholder="V-12345678"
-                                    className="h-10 sm:h-9 rounded-lg border-slate-200 bg-white font-mono text-xs uppercase text-slate-900 placeholder:font-sans placeholder:normal-case placeholder:text-slate-400 focus-visible:border-blue-500"
+                                    className="h-10 sm:h-9 rounded-lg border-slate-200 bg-white font-mono text-xs text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus-visible:border-blue-500"
                                     required
                                 />
                             </div>
@@ -1681,7 +1681,7 @@ function CobrarFiadoDialog({ fiado, onUpdated }: { fiado: Fiado, onUpdated: (f: 
                                                     {option.hasReference && (
                                                         <Input
                                                             placeholder="Referencia"
-                                                            className="h-8 flex-1 min-w-[100px] rounded-md border-slate-200 bg-white font-mono text-xs uppercase text-slate-800 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
+                                                            className="h-8 flex-1 min-w-[100px] rounded-md border-slate-200 bg-white font-mono text-xs text-slate-800 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
                                                             value={p.reference}
                                                             onChange={(e) => handleUpdatePayment(p.id, 'reference', e.target.value)}
                                                         />

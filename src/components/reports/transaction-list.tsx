@@ -392,7 +392,7 @@ const RefundButton = ({ sale }: { sale: Sale }) => {
                         </div>
                         <div className="space-y-1">
                             <Label className="text-[11px] font-medium text-slate-500">Motivo</Label>
-                            <Textarea placeholder="Indica el motivo del reembolso..." value={refundReason} onChange={(e) => setRefundReason(e.target.value.toUpperCase())} className="rounded-lg border-slate-200 bg-white uppercase text-xs placeholder:normal-case" />
+                            <Textarea placeholder="Indica el motivo del reembolso..." value={refundReason} onChange={(e) => setRefundReason(e.target.value)} className="rounded-lg border-slate-200 bg-white uppercase text-xs placeholder:normal-case" />
                         </div>
                         <div className="space-y-2">
                             <Label className="text-[11px] font-medium text-slate-500">Acción de stock</Label>
@@ -531,9 +531,9 @@ export function TransactionList({ sales, isLoading, hasMore, isLoadingMore, onLo
                     <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
                     <Input
                         placeholder="Cliente, ID o referencia..."
-                        className="h-10 sm:h-9 rounded-xl border-slate-200 bg-white pl-8 text-xs uppercase text-slate-900 placeholder:normal-case placeholder:text-slate-400 focus-visible:border-blue-500"
+                        className="h-10 sm:h-9 rounded-xl border-slate-200 bg-white pl-8 text-xs text-slate-900 placeholder:text-slate-400 focus-visible:border-blue-500"
                         value={searchRef}
-                        onChange={(e) => setSearchRef(e.target.value.toUpperCase())}
+                        onChange={(e) => setSearchRef(e.target.value)}
                     />
                 </div>
 

@@ -8,26 +8,17 @@ import { es } from "date-fns/locale";
 import { getFreshSessions, getOrCreateDeviceId } from "@/lib/device-session";
 import {
   CheckCircle2,
-  Crown,
-  Edit3,
   Eye,
   EyeOff,
-  KeyRound,
   Loader2,
-  Lock,
-  MonitorSmartphone,
-  Plus,
-  Save,
-  ShieldCheck,
   Trash2,
-  UserCheck,
-  Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { SmoothCollapse } from "@/components/ui/smooth-collapse";
+import { SettingsCard, SETTINGS_INPUT_CLASS } from "@/components/settings/settings-card";
 import {
   Dialog,
   DialogContent,
@@ -485,28 +476,23 @@ export function CashiersManager() {
 
   return (
     <>
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        {/* FILA 1 - IZQUIERDA (lg:col-span-5): Plan y cajas */}
-        <section className="lg:col-span-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm flex flex-col">
-          <div className="flex items-center justify-between gap-2.5 border-b border-slate-100 pb-3.5">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-200/80 bg-blue-50 text-blue-600">
-                <MonitorSmartphone className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <h2 className="text-[13px] font-semibold tracking-tight text-slate-900">Plan y cajas</h2>
-                <p className="text-[11px] text-slate-500">Cupos de tu suscripción</p>
-              </div>
-            </div>
-            <span className="shrink-0 rounded-full border border-blue-200/80 bg-blue-50 px-2.5 py-0.5 text-[10px] font-medium text-blue-700">
+      <div className="space-y-5">
+        {/* Tarjeta 1: Plan y cajas (agrupación horizontal compacta) */}
+        <SettingsCard
+          title="Plan y cajas"
+          subtitle="Cupos de tu suscripción y equipos conectados"
+          headerAction={
+            <span className="shrink-0 rounded-full border border-blue-200/80 bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-blue-700">
               Plan {limits.planLabel}
             </span>
-          </div>
-
-          <div className="mt-4 flex flex-1 flex-col space-y-3.5">
+          }
+          bodyClassName="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"
+        >
+          {/* Izquierda (lg:col-span-5): Cupos + Nombre de esta caja */}
+          <div className="lg:col-span-5 space-y-3.5">
             <div className="grid grid-cols-2 gap-2.5">
-              <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
-                <p className="text-[10px] text-slate-500">Cajas simultáneas</p>
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3">
+                <p className="text-[11px] text-slate-500">Cajas simultáneas</p>
                 <p className="mt-0.5 text-base font-semibold tabular-nums text-slate-900">
                   {limits.maxRegisters}
                 </p>
@@ -514,8 +500,8 @@ export function CashiersManager() {
                   {limits.isMultiRegister ? "Equipos cobrando a la vez" : "1 equipo cobrando a la vez"}
                 </p>
               </div>
-              <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
-                <p className="text-[10px] text-slate-500">Cajeros registrados</p>
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3">
+                <p className="text-[11px] text-slate-500">Cajeros registrados</p>
                 <p className="mt-0.5 text-base font-semibold tabular-nums text-slate-900">
                   {cashiers.length} / {limits.maxCashiers}
                 </p>
@@ -534,142 +520,131 @@ export function CashiersManager() {
               </div>
             </div>
 
-            <p className="rounded-xl border border-slate-200/70 bg-slate-50/70 px-3 py-2 text-[11px] leading-relaxed text-slate-600">
-              <strong className="font-semibold text-slate-800">Cómo funciona:</strong> todas las cajas abren con este mismo correo.{" "}
-              <strong className="font-semibold text-slate-700">Cajas</strong> son los equipos cobrando al mismo tiempo y{" "}
-              <strong className="font-semibold text-slate-700">Cajeros</strong> son las personas que se turnan con su PIN.
-            </p>
-
-            <div className="space-y-1.5 border-t border-slate-100 pt-3">
-              <Label className="text-[11px] font-medium text-slate-600">Nombre de esta caja</Label>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium text-slate-600">Nombre de esta caja</Label>
               <div className="flex gap-2">
                 <Input
                   value={localRegisterInput}
                   onChange={(e) => setLocalRegisterInput(e.target.value)}
                   placeholder="Ej: Caja Principal, Caja 2..."
-                  className="h-9 rounded-lg border-slate-200 bg-white text-base sm:text-xs text-slate-900"
+                  className={SETTINGS_INPUT_CLASS}
                 />
                 <Button
                   type="button"
                   variant="outline"
                   onClick={handleSaveRegisterName}
                   disabled={localRegisterInput.trim() === registerName}
-                  className="h-9 shrink-0 rounded-lg border-slate-200 px-3.5 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 transition-all duration-150 active:scale-[0.98]"
+                  className="h-9 shrink-0 rounded-lg border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-all duration-150 active:scale-[0.98]"
                 >
                   Guardar
                 </Button>
               </div>
             </div>
-
-            {/* Cajas conectadas actualmente en tiempo real */}
-            <div className="mt-auto space-y-2 border-t border-slate-100 pt-3">
-              <div className="flex items-center justify-between">
-                <Label className="text-[11px] font-medium text-slate-600">
-                  Cajas conectadas ({activeSessionList.length})
-                </Label>
-                <span className="text-[10px] tabular-nums text-slate-400">
-                  {activeSessionList.filter((s) => s.mode !== "supervisor").length} de {limits.maxRegisters} en cobro
-                </span>
-              </div>
-
-              <div className="space-y-1.5">
-                {activeSessionList.length === 0 ? (
-                  <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50/50 p-2.5 text-center text-[11px] text-slate-400">
-                    No hay cajas conectadas en este momento.
-                  </p>
-                ) : (
-                  activeSessionList.map((session) => {
-                    const isMe = session.deviceId === myDeviceId;
-                    const isSupervisor = session.mode === "supervisor";
-                    return (
-                      <div
-                        key={session.deviceId}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/60 p-2.5 text-xs"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="truncate font-semibold text-slate-800">
-                              {session.deviceName || "Caja conectada"}
-                            </span>
-                            {isMe && (
-                              <span className="rounded-full bg-blue-100 px-1.5 py-0.5 text-[9px] font-medium text-blue-700">
-                                Este equipo
-                              </span>
-                            )}
-                            {isSupervisor && (
-                              <span className="rounded-full bg-teal-100 px-1.5 py-0.5 text-[9px] font-medium text-teal-800">
-                                Supervisor
-                              </span>
-                            )}
-                          </div>
-                          <p className="truncate text-[10px] text-slate-500">
-                            {session.cashierName
-                              ? `Operador: ${session.cashierName}`
-                              : session.isOwner
-                              ? "Administrador"
-                              : "Sin operador"}
-                            {session.lastSeenAt
-                              ? ` · ${format(parseISO(session.lastSeenAt), "HH:mm", { locale: es })}`
-                              : ""}
-                          </p>
-                        </div>
-                        {!isMe && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            disabled={releasingDeviceId === session.deviceId}
-                            onClick={() => handleReleaseSession(session.deviceId, session.deviceName || "Caja")}
-                            className="h-7 shrink-0 rounded-lg px-2 text-[10px] font-medium text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                          >
-                            {releasingDeviceId === session.deviceId ? (
-                              <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : (
-                              "Liberar"
-                            )}
-                          </Button>
-                        )}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
           </div>
-        </section>
 
-        {/* FILA 1 - DERECHA (lg:col-span-7): Equipo de cajeros */}
-        <section className="lg:col-span-7 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm flex flex-col">
-          <div className="flex flex-col gap-2.5 border-b border-slate-100 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-200/80 bg-blue-50 text-blue-600">
-                <Users className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-[13px] font-semibold tracking-tight text-slate-900">Equipo de cajeros</h2>
-                  <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium tabular-nums text-slate-600">
-                    {activeCashiersCount} activo{activeCashiersCount === 1 ? "" : "s"}
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-500">
-                  Turnos con PIN, permisos propios y cierre individual
-                </p>
-              </div>
+          {/* Derecha (lg:col-span-7): Cajas conectadas + nota */}
+          <div className="lg:col-span-7 space-y-3">
+            <div className="flex items-center justify-between">
+              <Label className="text-xs font-medium text-slate-600">
+                Cajas conectadas ({activeSessionList.length})
+              </Label>
+              <span className="text-[11px] tabular-nums text-slate-400">
+                {activeSessionList.filter((s) => s.mode !== "supervisor").length} de {limits.maxRegisters} en cobro
+              </span>
             </div>
 
+            <div className="space-y-1.5">
+              {activeSessionList.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50/50 p-3 text-center text-xs text-slate-400">
+                  No hay cajas conectadas en este momento.
+                </p>
+              ) : (
+                activeSessionList.map((session) => {
+                  const isMe = session.deviceId === myDeviceId;
+                  const isSupervisor = session.mode === "supervisor";
+                  return (
+                    <div
+                      key={session.deviceId}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/60 p-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate font-semibold text-slate-800">
+                            {session.deviceName || "Caja conectada"}
+                          </span>
+                          {isMe && (
+                            <span className="rounded-full bg-blue-100 px-1.5 py-0.5 text-[9px] font-medium text-blue-700">
+                              Este equipo
+                            </span>
+                          )}
+                          {isSupervisor && (
+                            <span className="rounded-full bg-teal-100 px-1.5 py-0.5 text-[9px] font-medium text-teal-800">
+                              Supervisor
+                            </span>
+                          )}
+                        </div>
+                        <p className="truncate text-[11px] text-slate-500">
+                          {session.cashierName
+                            ? `Operador: ${session.cashierName}`
+                            : session.isOwner
+                            ? "Administrador"
+                            : "Sin operador"}
+                          {session.lastSeenAt
+                            ? ` · ${format(parseISO(session.lastSeenAt), "HH:mm", { locale: es })}`
+                            : ""}
+                        </p>
+                      </div>
+                      {!isMe && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={releasingDeviceId === session.deviceId}
+                          onClick={() => handleReleaseSession(session.deviceId, session.deviceName || "Caja")}
+                          className="h-7 shrink-0 rounded-lg px-2 text-[11px] font-medium text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                        >
+                          {releasingDeviceId === session.deviceId ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            "Liberar"
+                          )}
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <p className="rounded-xl border border-slate-200/75 bg-slate-50/70 px-3 py-2 text-[11px] leading-relaxed text-slate-600">
+              <strong className="font-semibold text-slate-800">Cómo funciona:</strong> todas las cajas abren con este mismo correo.{" "}
+              <strong className="font-semibold text-slate-700">Cajas</strong> son los equipos cobrando al mismo tiempo y{" "}
+              <strong className="font-semibold text-slate-700">Cajeros</strong> son las personas que se turnan con su PIN.
+            </p>
+          </div>
+        </SettingsCard>
+
+        {/* Tarjeta 2: Equipo de cajeros */}
+        <SettingsCard
+          title="Equipo de cajeros"
+          subtitle="Turnos con PIN, permisos propios y cierre individual"
+          titleBadge={
+            <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium tabular-nums text-slate-600">
+              {activeCashiersCount} activo{activeCashiersCount === 1 ? "" : "s"}
+            </span>
+          }
+          headerAction={
             <Button
               type="button"
               onClick={openCreateCashier}
               disabled={reachedCashierLimit}
-              className="h-9 px-3.5 text-xs sm:text-sm font-medium rounded-lg bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-white shadow-sm hover:opacity-95 transition-all duration-150 active:scale-[0.98] disabled:opacity-50 w-full sm:w-auto"
+              className="h-8 px-3 text-xs font-medium rounded-lg bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-white shadow-sm hover:opacity-95 transition-all duration-150 active:scale-[0.98] disabled:opacity-50"
             >
-              <Plus className="mr-1.5 h-3.5 w-3.5" />
-              {reachedCashierLimit ? `Cupo lleno (${cashiers.length}/${limits.maxCashiers})` : "+ Nuevo cajero"}
+              {reachedCashierLimit ? `Cupo lleno (${cashiers.length}/${limits.maxCashiers})` : "Nuevo cajero"}
             </Button>
-          </div>
-
-          <div className="mt-4 flex flex-1 flex-col space-y-3">
+          }
+          bodyClassName="flex flex-col space-y-3"
+        >
             {!hasOwnerPin && (
               <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-800">
                 <strong>Paso obligatorio:</strong> define primero tu <strong>PIN de Administrador</strong> en la tarjeta inferior antes de agregar cajeros. Todas las cajas inician con este correo y cada cajero entra solo con su PIN.
@@ -678,9 +653,6 @@ export function CashiersManager() {
 
             {cashiers.length === 0 ? (
               <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-6 py-10 text-center">
-                <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-blue-200/80 bg-blue-50 text-blue-600">
-                  <UserCheck className="h-5 w-5" />
-                </div>
                 <p className="text-sm font-semibold text-slate-800">Sin cajeros registrados</p>
                 <p className="mt-1 max-w-sm text-xs leading-relaxed text-slate-500">
                   Mientras no crees cajeros, el sistema opera directamente como Dueño. Crea tu primer cajero para activar turnos con PIN y cierres individuales.
@@ -690,9 +662,8 @@ export function CashiersManager() {
                     type="button"
                     variant="outline"
                     onClick={openCreateCashier}
-                    className="mt-4 h-9 px-3.5 text-xs sm:text-sm font-medium rounded-lg border-blue-200 bg-white text-blue-700 hover:bg-blue-50 transition-all duration-150 active:scale-[0.98]"
+                    className="mt-4 h-9 px-3.5 text-xs font-medium rounded-lg border-blue-200 bg-white text-blue-700 hover:bg-blue-50 transition-all duration-150 active:scale-[0.98]"
                   >
-                    <Plus className="mr-1.5 h-3.5 w-3.5" />
                     Crear primer cajero
                   </Button>
                 )}
@@ -735,7 +706,7 @@ export function CashiersManager() {
                               </span>
                             )}
                           </div>
-                          <p className="truncate text-[11px] text-slate-500">
+                          <p className="truncate text-xs text-slate-500">
                             {cashier.permissions.modules.length} módulos
                             {cashier.permissions.canGiveDiscounts ? " · Descuentos" : ""}
                             {cashier.permissions.canEditProducts ? " · Edita productos" : ""}
@@ -758,7 +729,6 @@ export function CashiersManager() {
                           onClick={() => openEditCashier(cashier)}
                           className="h-8 rounded-lg border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                         >
-                          <Edit3 className="mr-1 h-3.5 w-3.5" />
                           Editar
                         </Button>
                         <Button
@@ -777,51 +747,40 @@ export function CashiersManager() {
                 })}
               </div>
             )}
-          </div>
-        </section>
+        </SettingsCard>
 
-        {/* FILA 2 (lg:col-span-12): PIN de Administrador en formato horizontal de ancho completo */}
-        <section className="lg:col-span-12 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm flex flex-col">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue-200/80 bg-blue-50 text-blue-600">
-                <Crown className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-[13px] font-semibold tracking-tight text-slate-900">PIN de Administrador</h2>
-                  {hasOwnerPin ? (
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-medium text-emerald-700">
-                      <CheckCircle2 className="h-3 w-3" />
-                      Activo
-                    </span>
-                  ) : (
-                    <span className="inline-flex shrink-0 items-center rounded-full border border-amber-200/80 bg-amber-50 px-2.5 py-0.5 text-[10px] font-medium text-amber-700">
-                      Sin PIN configurado
-                    </span>
-                  )}
-                </div>
-                <p className="text-[11px] text-slate-500">
-                  Clave maestra del dueño único · Se solicita para entrar como Administrador o autorizar acciones restringidas.
-                </p>
-              </div>
-            </div>
-
-            {hasOwnerPin && !showOwnerPinEditor && (
+        {/* Tarjeta 3: PIN de Administrador */}
+        <SettingsCard
+          title="PIN de Administrador"
+          subtitle="Clave maestra del dueño único · Se solicita para entrar como Administrador o autorizar acciones restringidas."
+          titleBadge={
+            hasOwnerPin ? (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
+                <CheckCircle2 className="h-3 w-3" />
+                Activo
+              </span>
+            ) : (
+              <span className="inline-flex shrink-0 items-center rounded-full border border-amber-200/80 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-700">
+                Sin PIN configurado
+              </span>
+            )
+          }
+          headerAction={
+            hasOwnerPin && !showOwnerPinEditor ? (
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setShowOwnerPinEditor(true)}
-                className="h-9 px-3.5 text-xs sm:text-sm font-medium rounded-lg border-emerald-200 bg-emerald-50/50 text-emerald-800 hover:bg-emerald-100/70 transition-all duration-150 active:scale-[0.98] shrink-0 w-full sm:w-auto"
+                className="h-8 px-3 text-xs font-medium rounded-lg border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100/70 transition-all duration-150 active:scale-[0.98]"
               >
-                <KeyRound className="mr-1.5 h-3.5 w-3.5 text-emerald-600" />
                 Cambiar PIN
               </Button>
-            )}
-          </div>
-
+            ) : undefined
+          }
+          bodyClassName={!hasOwnerPin || showOwnerPinEditor ? "p-5" : "p-0"}
+        >
           <SmoothCollapse open={!hasOwnerPin || showOwnerPinEditor}>
-            <div className="mt-4 space-y-3.5 rounded-xl border border-slate-200/80 bg-slate-50/60 p-4">
+            <div className="space-y-3.5 rounded-xl border border-slate-200/80 bg-slate-50/60 p-4">
               {hasOwnerPin && (
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-slate-700">Actualizar PIN de administrador</span>
@@ -853,7 +812,7 @@ export function CashiersManager() {
                       value={currentOwnerPin}
                       onChange={(e) => setCurrentOwnerPin(e.target.value)}
                       placeholder="••••"
-                      className="h-9 rounded-lg border-slate-200 bg-white text-center font-mono text-base sm:text-sm tracking-[0.25em]"
+                      className={cn(SETTINGS_INPUT_CLASS, "bg-white text-center font-mono tracking-[0.25em]")}
                       maxLength={8}
                     />
                   </div>
@@ -870,7 +829,7 @@ export function CashiersManager() {
                     value={newOwnerPin}
                     onChange={(e) => setNewOwnerPin(e.target.value)}
                     placeholder="4 a 8 dígitos"
-                    className="h-9 rounded-lg border-slate-200 bg-white text-center font-mono text-base sm:text-sm font-semibold tracking-[0.25em]"
+                    className={cn(SETTINGS_INPUT_CLASS, "bg-white text-center font-mono font-semibold tracking-[0.25em]")}
                     maxLength={8}
                   />
                 </div>
@@ -878,19 +837,12 @@ export function CashiersManager() {
                   type="button"
                   onClick={handleSaveOwnerPin}
                   disabled={isSavingOwnerPin || !newOwnerPin.trim()}
-                  className="h-9 px-3.5 text-xs sm:text-sm font-medium rounded-lg bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 text-white shadow-sm hover:opacity-95 transition-all duration-150 active:scale-[0.98] w-full"
+                  className="h-9 px-4 text-xs font-medium rounded-lg bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 text-white shadow-sm hover:opacity-95 transition-all duration-150 active:scale-[0.98] w-full"
                 >
-                  {isSavingOwnerPin ? (
-                    <>
-                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                      Guardando...
-                    </>
-                  ) : (
-                    <>
-                      <Save className="mr-1.5 h-3.5 w-3.5" />
-                      Guardar PIN
-                    </>
+                  {isSavingOwnerPin && (
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                   )}
+                  {isSavingOwnerPin ? "Guardando..." : "Guardar PIN"}
                 </Button>
               </div>
 
@@ -906,7 +858,6 @@ export function CashiersManager() {
                     }}
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-700"
                   >
-                    <KeyRound className="h-3.5 w-3.5" />
                     ¿Olvidaste tu PIN? Recuperar con contraseña
                   </button>
 
@@ -922,14 +873,14 @@ export function CashiersManager() {
                           value={loginPassword}
                           onChange={(event) => setLoginPassword(event.target.value)}
                           placeholder="Tu contraseña de Cobranza Online"
-                          className="h-9 rounded-lg border-slate-200 text-base sm:text-xs"
+                          className={SETTINGS_INPUT_CLASS}
                         />
                         <Button
                           type="button"
                           variant="outline"
                           onClick={handleRecoverOwnerPin}
                           disabled={isRecoveringPin || !newOwnerPin || !loginPassword.trim()}
-                          className="h-9 shrink-0 rounded-lg border-blue-200 bg-blue-50/50 px-3.5 text-xs sm:text-sm font-medium text-blue-700 hover:bg-blue-50 transition-all duration-150 active:scale-[0.98]"
+                          className="h-9 shrink-0 rounded-lg border-blue-200 bg-blue-50/50 px-3.5 text-xs font-medium text-blue-700 hover:bg-blue-50 transition-all duration-150 active:scale-[0.98]"
                         >
                           {isRecoveringPin ? "Verificando..." : "Recuperar"}
                         </Button>
@@ -940,27 +891,20 @@ export function CashiersManager() {
               )}
             </div>
           </SmoothCollapse>
-        </section>
+        </SettingsCard>
       </div>
 
       {/* Modal Crear / Editar Cajero */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="flex max-h-[90vh] w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-0 shadow-xl sm:max-w-[540px] sm:p-0">
-          <div className="border-b border-slate-100 bg-white px-5 py-4 pr-11">
-            <DialogHeader className="space-y-0 text-left">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue-200/80 bg-blue-50 text-blue-600">
-                  <ShieldCheck className="h-4 w-4" />
-                </div>
-                <div>
-                  <DialogTitle className="text-base font-semibold text-slate-900">
-                    {formState.id ? "Editar cajero" : "Nuevo cajero"}
-                  </DialogTitle>
-                  <DialogDescription className="text-xs text-slate-500">
-                    Define su PIN de acceso rápido, rol y módulos visibles
-                  </DialogDescription>
-                </div>
-              </div>
+          <div className="border-b border-slate-100 bg-slate-50/90 px-5 py-4 pr-11">
+            <DialogHeader className="space-y-0.5 text-left">
+              <DialogTitle className="text-sm font-semibold text-slate-900">
+                {formState.id ? "Editar cajero" : "Nuevo cajero"}
+              </DialogTitle>
+              <DialogDescription className="text-xs text-slate-500">
+                Define su PIN de acceso rápido, rol y módulos visibles
+              </DialogDescription>
             </DialogHeader>
           </div>
 
@@ -973,7 +917,7 @@ export function CashiersManager() {
                   value={formState.name}
                   onChange={(e) => setFormState((prev) => ({ ...prev, name: e.target.value }))}
                   placeholder="Ej: María Pérez"
-                  className="h-10 rounded-xl border-slate-200 bg-white text-xs font-medium text-slate-900"
+                  className={cn(SETTINGS_INPUT_CLASS, "font-medium")}
                 />
               </div>
 
@@ -984,7 +928,6 @@ export function CashiersManager() {
                     : "PIN de acceso (4 a 8 dígitos)"}
                 </Label>
                 <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                   <Input
                     type={showCashierPin ? "text" : "password"}
                     autoComplete="new-password"
@@ -999,14 +942,15 @@ export function CashiersManager() {
                     }
                     placeholder={formState.id && isHashedPin(formState.existingPin) ? "Dejar vacío para mantener" : "Ej: 1234"}
                     maxLength={8}
-                    className="h-10 rounded-xl border-slate-200 bg-white pl-9 pr-9 font-mono text-sm font-semibold tracking-[0.2em] text-slate-900"
+                    className={cn(SETTINGS_INPUT_CLASS, "pr-9 font-mono font-semibold tracking-[0.2em]")}
                   />
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
                     onClick={() => setShowCashierPin((v) => !v)}
-                    className="absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 rounded-lg p-0 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                    aria-label={showCashierPin ? "Ocultar PIN" : "Mostrar PIN"}
+                    className="absolute right-1 top-1/2 h-7 w-7 -translate-y-1/2 rounded-md p-0 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700"
                   >
                     {showCashierPin ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                   </Button>

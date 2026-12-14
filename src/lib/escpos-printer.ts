@@ -589,7 +589,7 @@ function encodeSingleTicket(
   if (useLargeHeaders) {
     builder.charScale('doubleHeight');
   }
-  for (const l of wrapTextLines(payload.businessName.toUpperCase(), cols)) {
+  for (const l of wrapTextLines(payload.businessName, cols)) {
     builder.line(l);
   }
   builder.charScale('normal').bold(false);
@@ -1034,7 +1034,7 @@ export async function printTestTicketSample(
     .align('center')
     .bold(true)
     .charScale('doubleHeight')
-    .line(businessName.toUpperCase())
+    .line(businessName)
     .charScale('normal')
     .line('PRUEBA DE IMPRESION TERMICA')
     .bold(false)
@@ -1136,7 +1136,7 @@ export function buildSaleEscPosPayload(props: {
 
   const businessMeta: string[] = [];
   if (showInfo && profile?.businessRIF) {
-    businessMeta.push(`RIF: ${profile.businessRIF.toUpperCase()}`);
+    businessMeta.push(`RIF: ${profile.businessRIF}`);
   }
   if (showInfo && profile?.businessAddress) {
     businessMeta.push(profile.businessAddress);
@@ -1153,7 +1153,7 @@ export function buildSaleEscPosPayload(props: {
 
   if ((sale.customerName || sale.customerID) && !isRepairReceipt) {
     const lines: string[] = [];
-    if (sale.customerName) lines.push(sale.customerName.toUpperCase());
+    if (sale.customerName) lines.push(sale.customerName);
     if (sale.customerID) lines.push(`C.I./RIF: ${sale.customerID}`);
     sections.push({
       title: 'CLIENTE',
@@ -1165,9 +1165,9 @@ export function buildSaleEscPosPayload(props: {
     sections.push({
       title: 'DATOS DEL SERVICIO',
       lines: [
-        `CLIENTE: ${(sale.customerName || repairData.customerName || '').toUpperCase()}`,
+        `CLIENTE: ${sale.customerName || repairData.customerName || ''}`,
         `TRABAJO: ${sale.repairJobId || ''}`,
-        `EQUIPO: ${[repairData.deviceMake, repairData.deviceModel].filter(Boolean).join(' ').trim().toUpperCase()}`,
+        `EQUIPO: ${[repairData.deviceMake, repairData.deviceModel].filter(Boolean).join(' ').trim()}`,
       ],
     });
   }
@@ -1176,7 +1176,7 @@ export function buildSaleEscPosPayload(props: {
   for (const item of sale.items) {
     const hasDiscount = (item.discount || 0) > 0;
     const itemOriginalPrice = item.price + (item.discount || 0);
-    let label = `${item.name.toUpperCase()} (${item.quantity})`;
+    let label = `${item.name} (${item.quantity})`;
     if (item.isWarranty) label += ' [GARANTIA]';
     if (item.isGift) label += ' [OBSEQUIO]';
 
@@ -1327,12 +1327,12 @@ export function buildCustomerRepairEscPosPayload(props: {
   const showTerms = profile?.showTermsOnReceipt !== false;
 
   const clientLines = [
-    `Cliente: ${repairJob.customerName.toUpperCase()}`,
+    `Cliente: ${repairJob.customerName}`,
     `Documento: ${repairJob.customerID || 'N/A'}`,
     `Telefono: ${formatPhoneDisplay(repairJob.customerPhone) || 'N/A'}`,
   ];
   if (repairJob.customerAddress) {
-    clientLines.push(`Direccion: ${repairJob.customerAddress.toUpperCase()}`);
+    clientLines.push(`Direccion: ${repairJob.customerAddress}`);
   }
 
   const sections: EscPosTicketSection[] = [
@@ -1343,8 +1343,8 @@ export function buildCustomerRepairEscPosPayload(props: {
     {
       title: 'DETALLES DEL EQUIPO',
       lines: [
-        `Equipo: ${[repairJob.deviceMake, repairJob.deviceModel].filter(Boolean).join(' ').trim().toUpperCase()}`,
-        `Falla: ${repairJob.reportedIssue.toUpperCase()}`,
+        `Equipo: ${[repairJob.deviceMake, repairJob.deviceModel].filter(Boolean).join(' ').trim()}`,
+        `Falla: ${repairJob.reportedIssue}`,
       ],
     },
   ];
@@ -1353,7 +1353,7 @@ export function buildCustomerRepairEscPosPayload(props: {
     sections.push({
       title: 'REPUESTOS / SERVICIOS',
       lines: repairJob.reservedParts.map((part) => {
-        let line = `* ${part.productName.toUpperCase()}`;
+        let line = `* ${part.productName}`;
         if (part.isWarranty) line += ' [GARANTIA]';
         else if (part.isPromo) line += ' [OFERTA]';
         return line;
@@ -1384,9 +1384,9 @@ export function buildCustomerRepairEscPosPayload(props: {
     sections.push({
       title: 'TERMINOS Y CONDICIONES',
       lines: [
-        `GARANTIA: ${warranty.toUpperCase()}`,
-        `RETIRO: ${pickup.toUpperCase()}`,
-        disclaimer.toUpperCase(),
+        `GARANTIA: ${warranty}`,
+        `RETIRO: ${pickup}`,
+        disclaimer,
       ],
       centeredLines: ['INDISPENSABLE PRESENTAR TICKET'],
     });
@@ -1473,9 +1473,9 @@ export function buildInternalRepairEscPosPayload(props: {
       {
         title: 'DATOS DE SERVICIO',
         lines: [
-          `CLIENTE: ${repairJob.customerName.toUpperCase()}`,
-          `EQUIPO: ${[repairJob.deviceMake, repairJob.deviceModel].filter(Boolean).join(' ').trim().toUpperCase()}`,
-          `FALLA: ${repairJob.reportedIssue.toUpperCase()}`,
+          `CLIENTE: ${repairJob.customerName}`,
+          `EQUIPO: ${[repairJob.deviceMake, repairJob.deviceModel].filter(Boolean).join(' ').trim()}`,
+          `FALLA: ${repairJob.reportedIssue}`,
         ],
       },
     ],
@@ -1499,11 +1499,11 @@ export function buildStickerRepairEscPosPayload(props: {
 
   return {
     businessName: `ID: ${repairJob.id || ''}`,
-    title: repairJob.customerName.toUpperCase(),
-    subtitle: [repairJob.deviceMake, repairJob.deviceModel].filter(Boolean).join(' ').trim().toUpperCase(),
+    title: repairJob.customerName,
+    subtitle: [repairJob.deviceMake, repairJob.deviceModel].filter(Boolean).join(' ').trim(),
     sections: [
       {
-        lines: [`FALLA: ${repairJob.reportedIssue.toUpperCase()}`],
+        lines: [`FALLA: ${repairJob.reportedIssue}`],
       },
     ],
     totals: [
@@ -1569,12 +1569,12 @@ export function buildBatchCustomerRepairEscPosPayload(props: {
   const showTerms = profile?.showTermsOnReceipt !== false;
 
   const clientLines = [
-    `Cliente: ${(first?.customerName || '').toUpperCase()}`,
+    `Cliente: ${first?.customerName || ''}`,
     `Documento: ${first?.customerID || 'N/A'}`,
     `Telefono: ${formatPhoneDisplay(first?.customerPhone) || 'N/A'}`,
   ];
   if (first?.customerAddress) {
-    clientLines.push(`Direccion: ${first.customerAddress.toUpperCase()}`);
+    clientLines.push(`Direccion: ${first.customerAddress}`);
   }
 
   const sections: EscPosTicketSection[] = [
@@ -1587,12 +1587,12 @@ export function buildBatchCustomerRepairEscPosPayload(props: {
   for (let i = 0; i < repairJobs.length; i++) {
     const job = repairJobs[i];
     const lines = [
-      `Equipo: ${[job.deviceMake, job.deviceModel].filter(Boolean).join(' ').trim().toUpperCase()}`,
-      `Falla: ${job.reportedIssue.toUpperCase()}`,
+      `Equipo: ${[job.deviceMake, job.deviceModel].filter(Boolean).join(' ').trim()}`,
+      `Falla: ${job.reportedIssue}`,
     ];
     if (job.reservedParts && job.reservedParts.length > 0) {
       for (const part of job.reservedParts) {
-        lines.push(`* ${part.productName.toUpperCase()}${part.isPromo && !part.isWarranty ? ' [OFERTA]' : ''}`);
+        lines.push(`* ${part.productName}${part.isPromo && !part.isWarranty ? ' [OFERTA]' : ''}`);
       }
     }
     sections.push({
@@ -1630,9 +1630,9 @@ export function buildBatchCustomerRepairEscPosPayload(props: {
     sections.push({
       title: 'TERMINOS Y CONDICIONES',
       lines: [
-        `GARANTIA: ${warranty.toUpperCase()}`,
-        `RETIRO: ${pickup.toUpperCase()}`,
-        disclaimer.toUpperCase(),
+        `GARANTIA: ${warranty}`,
+        `RETIRO: ${pickup}`,
+        disclaimer,
       ],
       centeredLines: ['INDISPENSABLE PRESENTAR TICKET'],
     });

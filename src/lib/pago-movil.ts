@@ -37,7 +37,6 @@ export function isValidPagoMovilPhone(value: string | null | undefined): boolean
 export function normalizePagoMovilId(value: string | null | undefined): string {
   return String(value ?? "")
     .trim()
-    .toUpperCase()
     .replace(/\s+/g, "");
 }
 

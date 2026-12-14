@@ -205,11 +205,11 @@ export function BulkImportDialog({
 
       matrix.slice(1, TEMPLATE_ROWS + 1).forEach((rawRow, index) => {
         const row = rawRow as unknown[];
-        const name = String(row[nameIndex] ?? "").trim().toUpperCase();
+        const name = String(row[nameIndex] ?? "").trim();
         const category = formatCategoryName(String(row[categoryIndex] ?? ""));
         const rawCost = row[costIndex];
         const rawStock = stockIndex >= 0 ? row[stockIndex] : "";
-        const rawSku = skuIndex >= 0 ? String(row[skuIndex] ?? "").trim().toUpperCase() : "";
+        const rawSku = skuIndex >= 0 ? String(row[skuIndex] ?? "").trim() : "";
         const rawSalePrice = salePriceIndex >= 0 ? row[salePriceIndex] : "";
         const rawOffer = offerIndex >= 0 ? normalizeHeader(row[offerIndex]) : "";
         const rawPromo = promoIndex >= 0 ? row[promoIndex] : "";

@@ -543,7 +543,7 @@ export function CheckoutDialog({
                                                     value={p.reference || ''} 
                                                     onChange={(e) => handleUpdatePayment(p.id, 'reference', e.target.value)} 
                                                     placeholder="Referencia" 
-                                                    className="flex-1 min-w-[100px] h-8 rounded-md border-slate-200 bg-white font-mono font-normal uppercase text-xs text-slate-800 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400" 
+                                                    className="flex-1 min-w-[100px] h-8 rounded-md border-slate-200 bg-white font-mono font-normal text-xs text-slate-800 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400" 
                                                     disabled={isSubmitting} 
                                                 />
                                             )}

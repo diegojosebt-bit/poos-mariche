@@ -498,7 +498,7 @@ function AddExpenseDialog({ children, onAdded, isOpen, setIsOpen }: { children: 
             const newDoc = doc(expensesRef);
             const data: Expense = {
                 id: newDoc.id,
-                description: description.trim().toUpperCase(),
+                description: description.trim(),
                 category,
                 amountUSD: parseFloat(amountUSD) || 0,
                 amountBs: parseFloat(amountBs) || 0,
@@ -547,9 +547,9 @@ function AddExpenseDialog({ children, onAdded, isOpen, setIsOpen }: { children: 
                             <Label className="text-[11px] font-medium text-slate-500">Concepto del gasto</Label>
                             <Input
                                 value={description}
-                                onChange={(e) => setDescription(e.target.value.toUpperCase())}
+                                onChange={(e) => setDescription(e.target.value)}
                                 placeholder="Ej: Compra de pantallas, alquiler..."
-                                className="h-10 sm:h-9 rounded-lg border-slate-200 bg-white text-xs font-medium uppercase text-slate-900 placeholder:normal-case placeholder:font-normal placeholder:text-slate-400 focus-visible:border-blue-500"
+                                className="h-10 sm:h-9 rounded-lg border-slate-200 bg-white text-xs font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus-visible:border-blue-500"
                                 required
                                 autoFocus
                             />
