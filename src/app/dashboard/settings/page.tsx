@@ -589,7 +589,7 @@ function SettingsContent() {
 
     return (
         <div className="min-h-0 flex-1 bg-white">
-            <main className="w-full max-w-5xl mx-auto space-y-6 px-4 py-5 pb-24 sm:px-6 sm:py-6">
+            <main className="w-full max-w-5xl mx-auto space-y-6 px-4 py-5 pb-28 sm:px-6 sm:py-6 md:pb-24">
                 {/* 1. CABECERA LIMPIA Y BARRA DE 5 PESTAÑAS EN FILA CON INDICADOR DE DESPLAZAMIENTO */}
                 <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200/80 pb-4">
                     <div className="min-w-0">
@@ -601,11 +601,11 @@ function SettingsContent() {
                         </p>
                     </div>
 
-                    {/* Barra segmentada en una sola fila con fade y flecha táctil a la derecha en móvil */}
+                    {/* Barra de pestañas sin contenedor gris ni punto, solo fondo del botón activo */}
                     <div className="relative w-full sm:w-auto">
                         <div
                             ref={tabsScrollRef}
-                            className="overflow-x-auto no-scrollbar rounded-xl border border-slate-200/80 bg-slate-100/90 p-1"
+                            className="overflow-x-auto no-scrollbar"
                         >
                             <div className="inline-flex items-center gap-1 min-w-max pr-7 sm:pr-0">
                                 {tabs.map((tab) => {
@@ -614,12 +614,13 @@ function SettingsContent() {
                                         <button
                                             key={tab.id}
                                             type="button"
+                                            aria-current={active ? "page" : undefined}
                                             onClick={() => setActiveTab(tab.id)}
                                             className={cn(
-                                                "flex h-8 shrink-0 items-center justify-center rounded-lg px-3 text-xs font-medium whitespace-nowrap transition-all duration-150",
+                                                "flex h-8 shrink-0 items-center justify-center rounded-lg px-3 text-xs whitespace-nowrap transition-all duration-150 active:scale-[0.98]",
                                                 active
-                                                    ? "bg-white text-slate-900 shadow-sm ring-1 ring-slate-200/80"
-                                                    : "text-slate-600 hover:text-slate-900"
+                                                    ? "bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 text-white font-semibold shadow-sm shadow-blue-600/25 hover:from-blue-500 hover:to-indigo-500"
+                                                    : "font-medium text-slate-600 hover:bg-blue-50/90 hover:text-blue-700"
                                             )}
                                         >
                                             <span>{tab.label}</span>
@@ -636,7 +637,7 @@ function SettingsContent() {
                                 onClick={() => {
                                     tabsScrollRef.current?.scrollBy({ left: 160, behavior: "smooth" });
                                 }}
-                                className="sm:hidden absolute right-px top-px bottom-px flex items-center justify-end rounded-r-xl bg-gradient-to-l from-slate-100 via-slate-100/95 to-transparent pl-6 pr-2 text-slate-500 active:text-slate-900"
+                                className="sm:hidden absolute right-0 top-0 bottom-0 flex items-center justify-end bg-gradient-to-l from-white via-white/95 to-transparent pl-6 pr-1 text-blue-600 active:text-blue-800"
                             >
                                 <ChevronRight className="h-4 w-4 animate-pulse" />
                             </button>
@@ -1014,24 +1015,6 @@ function SettingsContent() {
                                     </div>
                                 </SettingsCard>
                             </Form>
-
-                        {/* Barra única de guardado para la pestaña Negocio */}
-                        <div className="rounded-2xl border border-slate-200 bg-slate-50/90 px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <p className={cn("text-xs font-medium", isBusinessDirty ? "text-amber-700" : "text-slate-500")}>
-                                {isBusinessDirty ? "Tienes cambios sin guardar" : "Todos los cambios están guardados"}
-                            </p>
-                            <Button
-                                type="button"
-                                onClick={() => void handleSaveBusinessTab()}
-                                disabled={!isBusinessDirty || isSavingBusiness}
-                                className="h-9 px-4 text-xs font-medium rounded-lg bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-white shadow-sm hover:opacity-95 transition-all duration-150 active:scale-[0.98] disabled:opacity-50 w-full sm:w-auto"
-                            >
-                                {isSavingBusiness && (
-                                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                                )}
-                                {isSavingBusiness ? "Guardando..." : "Guardar cambios"}
-                            </Button>
-                        </div>
                     </div>
                 )}
 
@@ -1248,23 +1231,6 @@ function SettingsContent() {
                                         )}
                                     />
                                 </SettingsCard>
-
-                                {/* Barra única de guardado para la pestaña Impresión */}
-                                <div className="rounded-2xl border border-slate-200 bg-slate-50/90 px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                    <p className={cn("text-xs font-medium", profileForm.formState.isDirty ? "text-amber-700" : "text-slate-500")}>
-                                        {profileForm.formState.isDirty ? "Tienes cambios sin guardar" : "Todos los cambios están guardados"}
-                                    </p>
-                                    <Button
-                                        type="submit"
-                                        disabled={!profileForm.formState.isDirty || isSavingProfile}
-                                        className="h-9 px-4 text-xs font-medium rounded-lg bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-white shadow-sm hover:opacity-95 transition-all duration-150 active:scale-[0.98] disabled:opacity-50 w-full sm:w-auto"
-                                    >
-                                        {isSavingProfile && (
-                                            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                                        )}
-                                        {isSavingProfile ? "Guardando..." : "Guardar tickets y políticas"}
-                                    </Button>
-                                </div>
                             </form>
                         </Form>
 
@@ -1295,13 +1261,12 @@ function SettingsContent() {
                                 <div>
                                     <Button
                                         type="button"
-                                        variant="outline"
                                         onClick={() => setExportInventoryConfirmOpen(true)}
                                         disabled={isExportingInventory}
-                                        className="h-9 px-4 text-xs font-medium rounded-lg border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-all duration-150 active:scale-[0.98] w-full sm:w-auto"
+                                        className="h-9 px-4 text-xs font-medium rounded-lg bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-white shadow-sm shadow-emerald-600/20 hover:opacity-95 transition-all duration-150 active:scale-[0.98] disabled:opacity-50 w-full sm:w-auto"
                                     >
                                         {isExportingInventory && (
-                                            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin text-blue-600" />
+                                            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                                         )}
                                         <span>
                                             {isExportingInventory ? "Exportando inventario..." : "Exportar inventario (.xlsx)"}
@@ -1322,9 +1287,8 @@ function SettingsContent() {
                                 <div>
                                     <Button
                                         type="button"
-                                        variant="outline"
                                         onClick={handleExportSettings}
-                                        className="h-9 px-4 text-xs font-medium rounded-lg border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-all duration-150 active:scale-[0.98] w-full sm:w-auto"
+                                        className="h-9 px-4 text-xs font-medium rounded-lg bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-white shadow-sm shadow-emerald-600/20 hover:opacity-95 transition-all duration-150 active:scale-[0.98] w-full sm:w-auto"
                                     >
                                         <span>Exportar configuraciones (.xlsx)</span>
                                     </Button>
@@ -1337,6 +1301,56 @@ function SettingsContent() {
                 {/* PESTAÑA 5: LEGAL */}
                 {activeTab === 'legal' && <LegalSettingsSection />}
             </main>
+
+            {/* Barra flotante condicional: solo aparece cuando hay cambios sin guardar en Negocio o Impresión */}
+            {((activeTab === 'business' && isBusinessDirty) ||
+                (activeTab === 'printing' && profileForm.formState.isDirty)) && (
+                <div className="pointer-events-none fixed inset-x-3 bottom-20 z-40 flex justify-center md:bottom-6">
+                    <div className="pointer-events-auto flex w-full max-w-xl items-center justify-between gap-3 rounded-2xl border border-slate-200/95 bg-white/95 px-4 py-2.5 shadow-[0_14px_40px_-10px_rgba(15,23,42,0.22),0_4px_12px_-2px_rgba(15,23,42,0.08)] backdrop-blur-md animate-in fade-in slide-in-from-bottom-3 duration-200">
+                        <div className="flex items-center gap-2 min-w-0">
+                            <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+                            <span className="truncate text-xs font-medium text-slate-700">
+                                Cambios sin guardar
+                            </span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                disabled={isSavingBusiness}
+                                onClick={() => {
+                                    profileForm.reset();
+                                    if (activeTab === 'business') {
+                                        settingsForm.reset();
+                                    }
+                                }}
+                                className="h-8 rounded-lg px-2.5 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                            >
+                                Descartar
+                            </Button>
+                            <Button
+                                type="button"
+                                size="sm"
+                                disabled={isSavingBusiness}
+                                onClick={() => {
+                                    if (activeTab === 'business') {
+                                        void handleSaveBusinessTab();
+                                    } else {
+                                        void profileForm.handleSubmit(handleSaveProfile)();
+                                    }
+                                }}
+                                className="h-8 rounded-lg bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 px-3.5 text-xs font-medium text-white shadow-sm shadow-emerald-600/20 hover:opacity-95 transition-all duration-150 active:scale-[0.98] disabled:opacity-50"
+                            >
+                                {isSavingBusiness && (
+                                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                                )}
+                                {isSavingBusiness ? "Guardando..." : "Guardar cambios"}
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* Confirmación limpia para exportar inventario completo */}
             <AlertDialog open={exportInventoryConfirmOpen} onOpenChange={setExportInventoryConfirmOpen}>
@@ -1360,7 +1374,7 @@ function SettingsContent() {
                                 setExportInventoryConfirmOpen(false);
                                 void runExportInventory();
                             }}
-                            className="h-9 rounded-lg bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 text-xs font-semibold text-white hover:opacity-95"
+                            className="h-9 rounded-lg bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-xs font-semibold text-white hover:opacity-95"
                         >
                             Exportar Excel
                         </AlertDialogAction>
