@@ -19,13 +19,15 @@ import {
     ImagePlus,
     Trash2,
     FileText,
+    Smartphone,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Form, FormControl, FormField, FormItem, FormLabel } from "@/components/ui/form";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useFirebase, setDocumentNonBlocking, useMemoFirebase } from "@/firebase";
 import { useDashboardStore } from "@/contexts/dashboard-context";
 import { doc, collection, getDocs, query, orderBy, startAfter, limit, documentId } from "firebase/firestore";
@@ -37,6 +39,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { SecurityGate } from "@/components/security-gate";
 import { ensureOnline } from "@/lib/offline-guard";
 import { normalizeWhatsAppPhone, sanitizePhoneInput } from "@/lib/phone";
+import {
+    VENEZUELA_BANKS,
+    isValidPagoMovilPhone,
+    normalizePagoMovilId,
+    sanitizePagoMovilPhone,
+} from "@/lib/pago-movil";
+import {
+    PUBLIC_BUSINESS_PAYMENT_COLLECTION,
+    buildPublicBusinessPaymentPayload,
+} from "@/lib/repair-tracking";
 import { BUSINESS_RUBROS, getBusinessRubro } from "@/lib/business-rubros";
 import { CashiersManager } from "@/components/settings/cashiers-manager";
 import { PrinterSettingsCard } from "@/components/settings/printer-settings-card";
@@ -96,6 +108,34 @@ const profileSchema = z.object({
     repairWarrantyPolicy: z.string().optional(),
     repairPickupPolicy: z.string().optional(),
     repairDisclaimer: z.string().optional(),
+    pagoMovilBank: z.string().optional().default(""),
+    pagoMovilId: z.string().optional().default(""),
+    pagoMovilPhone: z.string().optional().default(""),
+    showPagoMovilOnRepairTracking: z.boolean().default(false),
+}).superRefine((data, ctx) => {
+    if (!data.showPagoMovilOnRepairTracking) return;
+
+    if (!data.pagoMovilBank || !data.pagoMovilBank.trim()) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["pagoMovilBank"],
+            message: "Selecciona el banco del Pago Móvil.",
+        });
+    }
+    if (!normalizePagoMovilId(data.pagoMovilId)) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["pagoMovilId"],
+            message: "Ingresa la Cédula o RIF del titular.",
+        });
+    }
+    if (!isValidPagoMovilPhone(data.pagoMovilPhone)) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["pagoMovilPhone"],
+            message: "Ingresa un teléfono venezolano válido de 11 dígitos (ej. 04121234567).",
+        });
+    }
 });
 
 type SettingsTab = 'business' | 'printing' | 'team' | 'backup' | 'legal';
@@ -245,6 +285,10 @@ function SettingsContent() {
             repairWarrantyPolicy: "",
             repairPickupPolicy: "",
             repairDisclaimer: "",
+            pagoMovilBank: "",
+            pagoMovilId: "",
+            pagoMovilPhone: "",
+            showPagoMovilOnRepairTracking: false,
         },
     });
 
@@ -283,6 +327,10 @@ function SettingsContent() {
                 repairWarrantyPolicy: profile.repairWarrantyPolicy || "4 días por el servicio realizado.",
                 repairPickupPolicy: profile.repairPickupPolicy || "7 días máximo una vez notificado...",
                 repairDisclaimer: profile.repairDisclaimer || "No nos hacemos responsables...",
+                pagoMovilBank: profile.pagoMovilBank || "",
+                pagoMovilId: normalizePagoMovilId(profile.pagoMovilId),
+                pagoMovilPhone: sanitizePagoMovilPhone(profile.pagoMovilPhone),
+                showPagoMovilOnRepairTracking: Boolean(profile.showPagoMovilOnRepairTracking),
             });
         }
     }, [profile, profileForm]);
@@ -291,11 +339,26 @@ function SettingsContent() {
         if (!settingsRef) return;
         setIsSavingSettings(true);
         try {
+            const updatedAt = new Date().toISOString();
             await setDocumentNonBlocking(
                 settingsRef,
-                { ...values, lastUpdated: new Date().toISOString() },
+                { ...values, lastUpdated: updatedAt },
                 { merge: true }
             );
+            if (firestore && user) {
+                const publicPaymentRef = doc(firestore, PUBLIC_BUSINESS_PAYMENT_COLLECTION, user.uid);
+                void setDocumentNonBlocking(
+                    publicPaymentRef,
+                    buildPublicBusinessPaymentPayload({
+                        ownerUid: user.uid,
+                        profile,
+                        bcvRate: values.bcvRate,
+                        parallelRate: values.parallelRate,
+                        now: updatedAt,
+                    }),
+                    { merge: true }
+                );
+            }
             settingsForm.reset(values);
             toast({ title: "Parámetros guardados" });
         } catch {
@@ -309,8 +372,26 @@ function SettingsContent() {
         if (!userProfileRef || isSavingProfile) return;
         setIsSavingProfile(true);
         try {
-            await setDocumentNonBlocking(userProfileRef, values, { merge: true });
-            profileForm.reset(values);
+            const normalizedValues = {
+                ...values,
+                pagoMovilBank: values.pagoMovilBank?.trim() || "",
+                pagoMovilId: normalizePagoMovilId(values.pagoMovilId),
+                pagoMovilPhone: sanitizePagoMovilPhone(values.pagoMovilPhone),
+            };
+            await setDocumentNonBlocking(userProfileRef, normalizedValues, { merge: true });
+            if (firestore && user) {
+                const publicPaymentRef = doc(firestore, PUBLIC_BUSINESS_PAYMENT_COLLECTION, user.uid);
+                void setDocumentNonBlocking(
+                    publicPaymentRef,
+                    buildPublicBusinessPaymentPayload({
+                        ownerUid: user.uid,
+                        profile: { ...profile, ...normalizedValues },
+                        settings,
+                    }),
+                    { merge: true }
+                );
+            }
+            profileForm.reset(normalizedValues);
             toast({ title: "Cambios guardados correctamente" });
         } catch {
             toast({ variant: "destructive", title: "No se pudieron guardar los datos" });
@@ -771,6 +852,152 @@ function SettingsContent() {
                                                 <>
                                                     <Save className="mr-1.5 h-3.5 w-3.5" />
                                                     Guardar parámetros
+                                                </>
+                                            )}
+                                        </Button>
+                                    </div>
+                                </section>
+                            </form>
+                        </Form>
+
+                        {/* Fila inferior completa (lg:col-span-12): Pago Móvil del negocio */}
+                        <Form {...profileForm}>
+                            <form
+                                noValidate
+                                onSubmit={profileForm.handleSubmit(handleSaveProfile)}
+                                className="lg:col-span-12 flex flex-col"
+                            >
+                                <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm flex flex-col gap-4">
+                                    <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3.5">
+                                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-200/80 bg-blue-50 text-blue-600">
+                                            <Smartphone className="h-4 w-4" />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <h2 className="text-[13px] font-semibold tracking-tight text-slate-900">
+                                                Pago Móvil del negocio
+                                            </h2>
+                                            <p className="text-[11px] text-slate-500">
+                                                Datos bancarios para cobrar saldos pendientes desde el seguimiento QR
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    {profile && profile.enableRepairs !== false && (
+                                        <FormField
+                                            control={profileForm.control}
+                                            name="showPagoMovilOnRepairTracking"
+                                            render={({ field }) => (
+                                                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/60 px-3.5 py-2.5">
+                                                    <div className="space-y-0.5">
+                                                        <Label className="text-xs font-medium text-slate-800">
+                                                            Mostrar Pago Móvil en el seguimiento QR de reparaciones
+                                                        </Label>
+                                                        <p className="text-[11px] text-slate-500">
+                                                            Cuando un cliente escanee el QR de su reparación con saldo pendiente, verá estos datos y el monto calculado en Bs.
+                                                        </p>
+                                                    </div>
+                                                    <Switch
+                                                        checked={Boolean(field.value)}
+                                                        onCheckedChange={field.onChange}
+                                                        aria-label="Mostrar Pago Móvil en el seguimiento QR de reparaciones"
+                                                    />
+                                                </div>
+                                            )}
+                                        />
+                                    )}
+
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                        <FormField
+                                            control={profileForm.control}
+                                            name="pagoMovilBank"
+                                            render={({ field }) => (
+                                                <FormItem className="space-y-1">
+                                                    <FormLabel className="text-[11px] font-medium text-slate-600">
+                                                        Banco
+                                                    </FormLabel>
+                                                    <Select
+                                                        value={field.value || ""}
+                                                        onValueChange={field.onChange}
+                                                    >
+                                                        <FormControl>
+                                                            <SelectTrigger className="h-10 rounded-lg border-slate-200 bg-white text-base sm:text-xs font-medium text-slate-900">
+                                                                <SelectValue placeholder="Selecciona un banco" />
+                                                            </SelectTrigger>
+                                                        </FormControl>
+                                                        <SelectContent className="bg-white border-slate-200 text-slate-900 shadow-xl max-h-64">
+                                                            {VENEZUELA_BANKS.map((bank) => (
+                                                                <SelectItem key={bank} value={bank} className="text-xs">
+                                                                    {bank}
+                                                                </SelectItem>
+                                                            ))}
+                                                        </SelectContent>
+                                                    </Select>
+                                                    <FormMessage className="text-[11px]" />
+                                                </FormItem>
+                                            )}
+                                        />
+
+                                        <FormField
+                                            control={profileForm.control}
+                                            name="pagoMovilId"
+                                            render={({ field }) => (
+                                                <FormItem className="space-y-1">
+                                                    <FormLabel className="text-[11px] font-medium text-slate-600">
+                                                        Cédula o RIF
+                                                    </FormLabel>
+                                                    <FormControl>
+                                                        <Input
+                                                            {...field}
+                                                            placeholder="V-12345678 / J-123456789"
+                                                            onChange={(e) => field.onChange(e.target.value.toUpperCase())}
+                                                            className="h-10 rounded-lg border-slate-200 bg-white font-mono text-base sm:text-xs font-medium uppercase text-slate-900 placeholder:font-sans placeholder:normal-case placeholder:text-slate-400"
+                                                        />
+                                                    </FormControl>
+                                                    <FormMessage className="text-[11px]" />
+                                                </FormItem>
+                                            )}
+                                        />
+
+                                        <FormField
+                                            control={profileForm.control}
+                                            name="pagoMovilPhone"
+                                            render={({ field }) => (
+                                                <FormItem className="space-y-1">
+                                                    <FormLabel className="text-[11px] font-medium text-slate-600">
+                                                        Teléfono Pago Móvil
+                                                    </FormLabel>
+                                                    <FormControl>
+                                                        <Input
+                                                            {...field}
+                                                            type="tel"
+                                                            inputMode="numeric"
+                                                            maxLength={11}
+                                                            placeholder="04121234567"
+                                                            onChange={(e) => field.onChange(sanitizePagoMovilPhone(e.target.value))}
+                                                            className="h-10 rounded-lg border-slate-200 bg-white font-mono text-base sm:text-xs font-medium tabular-nums text-slate-900 placeholder:font-sans placeholder:text-slate-400"
+                                                        />
+                                                    </FormControl>
+                                                    <FormMessage className="text-[11px]" />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    </div>
+
+                                    <div className="pt-3 border-t border-slate-100 flex justify-end">
+                                        <Button
+                                            type="submit"
+                                            disabled={!profileForm.formState.isDirty || isSavingProfile}
+                                            className="h-9 px-3.5 text-xs sm:text-sm font-medium rounded-lg bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-white shadow-sm hover:opacity-95 transition-all duration-150 active:scale-[0.98] disabled:opacity-50 w-full sm:w-auto"
+                                        >
+                                            {isSavingProfile ? (
+                                                <>
+                                                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                                                    Guardando...
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <Save className="mr-1.5 h-3.5 w-3.5" />
+                                                    Guardar Pago Móvil
                                                 </>
                                             )}
                                         </Button>

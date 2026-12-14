@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
 import { useDashboardStore } from "@/contexts/dashboard-context";
+import { syncPublicBusinessPayment } from "@/lib/repair-tracking";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -263,10 +264,19 @@ export function ExchangeRateReminder() {
                 }
 
                 const settingsRef = doc(firestore, "users", user.uid, "app-settings", "main");
+                const updatedAt = new Date().toISOString();
                 await setDocumentNonBlocking(settingsRef, {
                     bcvRate: liveRate,
-                    lastUpdated: new Date().toISOString(),
+                    lastUpdated: updatedAt,
                 }, { merge: true });
+                void syncPublicBusinessPayment({
+                    firestore,
+                    ownerUid: user.uid,
+                    profile,
+                    settings,
+                    bcvRate: liveRate,
+                    now: updatedAt,
+                });
             } catch {
                 // Sin conexión o API caída: se reintenta en el próximo horario.
             } finally {
@@ -317,12 +327,21 @@ export function ExchangeRateReminder() {
                 const liveRate = data.bcvRate;
                 if (settings && firestore && user) {
                     const settingsRef = doc(firestore, 'users', user.uid, 'app-settings', 'main');
+                    const updatedAt = new Date().toISOString();
                     const newSettings: AppSettings = {
                         ...settings,
                         bcvRate: liveRate,
-                        lastUpdated: new Date().toISOString(),
+                        lastUpdated: updatedAt,
                     };
                     await setDocumentNonBlocking(settingsRef, newSettings, { merge: true });
+                    void syncPublicBusinessPayment({
+                        firestore,
+                        ownerUid: user.uid,
+                        profile,
+                        settings: newSettings,
+                        bcvRate: liveRate,
+                        now: updatedAt,
+                    });
                     toast({
                         title: "Tasa BCV Actualizada",
                         description: `Sincronizada a ${liveRate.toFixed(2)} Bs.`

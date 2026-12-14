@@ -9,24 +9,28 @@ import {
   AlertTriangle,
   Check,
   ChevronLeft,
+  Copy,
   Loader2,
   MessageCircle,
   PackageCheck,
   RefreshCw,
   ShieldCheck,
+  Smartphone,
   Wallet,
   Wrench,
 } from "lucide-react";
 import { AppLogo } from "@/components/icons";
 import { useFirebase } from "@/firebase";
 import { cn } from "@/lib/utils";
-import type { RepairStatus } from "@/lib/types";
+import type { PublicBusinessPayment, RepairStatus } from "@/lib/types";
 import {
   fetchPublicRepairTracking,
   normalizeTrackingCode,
+  subscribePublicBusinessPayment,
   subscribePublicRepairTracking,
   type PublicRepairTracking,
 } from "@/lib/repair-tracking";
+import { extractBankCode } from "@/lib/pago-movil";
 import { buildWhatsAppUrl } from "@/lib/phone";
 
 const STATUS_META: Record<
@@ -100,6 +104,8 @@ export default function PublicTrackingDetailPage() {
   const { firestore } = useFirebase();
 
   const [tracking, setTracking] = useState<PublicRepairTracking | null>(null);
+  const [businessPayment, setBusinessPayment] = useState<PublicBusinessPayment | null>(null);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [notFound, setNotFound] = useState(false);
@@ -173,6 +179,48 @@ export default function PublicTrackingDetailPage() {
   }, [code, firestore]);
 
   useEffect(() => {
+    if (!firestore || !tracking?.ownerUid) {
+      setBusinessPayment(null);
+      return;
+    }
+
+    const unsubscribe = subscribePublicBusinessPayment(
+      firestore,
+      tracking.ownerUid,
+      (payment) => setBusinessPayment(payment),
+      () => {
+        // Si falla la lectura de la ficha de negocio, se usa el fallback de la orden.
+      }
+    );
+
+    return unsubscribe;
+  }, [firestore, tracking?.ownerUid]);
+
+  const handleCopyText = useCallback(async (key: string, value: string) => {
+    if (!value) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        const area = document.createElement("textarea");
+        area.value = value;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand("copy");
+        document.body.removeChild(area);
+      }
+      setCopiedField(key);
+      window.setTimeout(() => {
+        setCopiedField((prev) => (prev === key ? null : prev));
+      }, 1800);
+    } catch {
+      // Sin permisos de portapapeles.
+    }
+  }, []);
+
+  useEffect(() => {
     document.title = tracking
       ? `${tracking.code} · ${tracking.businessName}`
       : "Seguimiento de reparación · Cobranza Online";
@@ -192,6 +240,59 @@ export default function PublicTrackingDetailPage() {
   const paidInFull = tracking ? tracking.balanceDue <= 0.009 : false;
   const isReady = tracking?.status === "Listo";
   const steps = STEPS;
+
+  const effectivePagoMovil = businessPayment
+    ? {
+        showPagoMovil: businessPayment.showPagoMovil,
+        bank: businessPayment.pagoMovilBank,
+        idNumber: businessPayment.pagoMovilId,
+        phone: businessPayment.pagoMovilPhone,
+      }
+    : tracking?.pagoMovil
+      ? {
+          showPagoMovil: tracking.pagoMovil.showPagoMovil,
+          bank: tracking.pagoMovil.bank,
+          idNumber: tracking.pagoMovil.idNumber,
+          phone: tracking.pagoMovil.phone,
+        }
+      : null;
+
+  const appliedRate = tracking
+    ? tracking.isPromo
+      ? (businessPayment?.parallelRate || businessPayment?.bcvRate || tracking.exchangeRate)
+      : (businessPayment?.bcvRate || tracking.exchangeRate)
+    : undefined;
+
+  const balanceBs =
+    tracking && tracking.balanceDue > 0.009 && appliedRate && appliedRate > 0
+      ? tracking.balanceDue * appliedRate
+      : null;
+
+  const showPagoMovilCard = Boolean(
+    tracking &&
+    tracking.balanceDue > 0.009 &&
+    effectivePagoMovil?.showPagoMovil &&
+    effectivePagoMovil.bank &&
+    effectivePagoMovil.idNumber &&
+    effectivePagoMovil.phone
+  );
+
+  const pagoMovilBankCode = effectivePagoMovil?.bank
+    ? extractBankCode(effectivePagoMovil.bank)
+    : "";
+
+  const copyAllPagoMovilText = showPagoMovilCard && effectivePagoMovil
+    ? [
+        `Pago Móvil - ${tracking?.businessName || "Cobranza Online"}`,
+        `Banco: ${effectivePagoMovil.bank}`,
+        `Cédula/RIF: ${effectivePagoMovil.idNumber}`,
+        `Teléfono: ${effectivePagoMovil.phone}`,
+        balanceBs !== null ? `Monto: Bs ${money(balanceBs)}` : `Saldo: $${money(tracking?.balanceDue || 0)}`,
+        tracking?.code ? `Orden: ${tracking.code}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n")
+    : "";
 
   const whatsappHref = tracking?.businessPhone
     ? buildWhatsAppUrl(
@@ -441,8 +542,173 @@ export default function PublicTrackingDetailPage() {
                     >
                       ${money(tracking.balanceDue)}
                     </dd>
+                    {balanceBs !== null && (
+                      <p className="mt-0.5 text-[11px] font-medium tabular-nums text-slate-500">
+                        Bs {money(balanceBs)}
+                      </p>
+                    )}
                   </div>
                 </dl>
+              </section>
+            )}
+
+            {showPagoMovilCard && effectivePagoMovil && (
+              <section className="rounded-2xl border border-blue-200/80 bg-white p-5 shadow-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-200/80 bg-blue-50 text-blue-600">
+                      <Smartphone className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <h2 className="text-sm font-semibold text-slate-900">
+                        Pago Móvil
+                      </h2>
+                      <p className="text-[11px] text-slate-500">
+                        Toca cualquier dato para copiarlo
+                      </p>
+                    </div>
+                  </div>
+                  <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                    Saldo pendiente
+                  </span>
+                </div>
+
+                {balanceBs !== null && (
+                  <div className="mt-3.5 flex items-center justify-between gap-3 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-800">
+                        Monto a transferir (Bs)
+                      </p>
+                      <p className="mt-0.5 text-lg font-bold tabular-nums leading-none text-emerald-900">
+                        Bs {money(balanceBs)}
+                      </p>
+                      {appliedRate && appliedRate > 0 && (
+                        <p className="mt-1 text-[10px] tabular-nums text-emerald-700/90">
+                          Tasa ref: {money(appliedRate)} Bs/$
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyText("amount", balanceBs.toFixed(2))}
+                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-2.5 text-xs font-semibold text-emerald-800 shadow-2xs transition-all duration-150 hover:bg-emerald-50 active:scale-[0.98]"
+                      aria-label="Copiar monto en Bolívares"
+                    >
+                      {copiedField === "amount" ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-600" />
+                          <span>Copiado</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5 text-emerald-600" />
+                          <span>Copiar Bs</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+
+                <div className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-slate-50/50">
+                  <div className="flex items-center justify-between gap-2 px-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-medium text-slate-500">Banco</p>
+                      <p className="truncate text-xs font-semibold text-slate-900">
+                        {effectivePagoMovil.bank}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyText("bank", pagoMovilBankCode)}
+                      className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-[11px] font-medium text-slate-700 transition-all duration-150 hover:bg-slate-50 active:scale-95"
+                      aria-label="Copiar código de banco"
+                    >
+                      {copiedField === "bank" ? (
+                        <>
+                          <Check className="h-3 w-3 text-emerald-600" />
+                          <span className="text-emerald-700">Copiado</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3 text-slate-400" />
+                          <span>{pagoMovilBankCode}</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 px-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-medium text-slate-500">Cédula / RIF</p>
+                      <p className="truncate font-mono text-xs font-semibold tabular-nums text-slate-900">
+                        {effectivePagoMovil.idNumber}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyText("id", effectivePagoMovil.idNumber || "")}
+                      className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-[11px] font-medium text-slate-700 transition-all duration-150 hover:bg-slate-50 active:scale-95"
+                      aria-label="Copiar Cédula o RIF"
+                    >
+                      {copiedField === "id" ? (
+                        <>
+                          <Check className="h-3 w-3 text-emerald-600" />
+                          <span className="text-emerald-700">Copiado</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3 text-slate-400" />
+                          <span>Copiar</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 px-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-medium text-slate-500">Teléfono</p>
+                      <p className="truncate font-mono text-xs font-semibold tabular-nums text-slate-900">
+                        {effectivePagoMovil.phone}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyText("phone", effectivePagoMovil.phone || "")}
+                      className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-[11px] font-medium text-slate-700 transition-all duration-150 hover:bg-slate-50 active:scale-95"
+                      aria-label="Copiar teléfono de Pago Móvil"
+                    >
+                      {copiedField === "phone" ? (
+                        <>
+                          <Check className="h-3 w-3 text-emerald-600" />
+                          <span className="text-emerald-700">Copiado</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3 text-slate-400" />
+                          <span>Copiar</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handleCopyText("all", copyAllPagoMovilText)}
+                  className="mt-3 flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/70 px-3.5 text-xs font-semibold text-blue-700 transition-all duration-150 hover:bg-blue-50 active:scale-[0.98]"
+                >
+                  {copiedField === "all" ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      <span className="text-emerald-700">Todos los datos copiados</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>Copiar todos los datos</span>
+                    </>
+                  )}
+                </button>
               </section>
             )}
 

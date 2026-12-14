@@ -134,5 +134,15 @@ service cloud.firestore {
       allow delete: if isSignedIn() &&
         resource.data.ownerUid == request.auth.uid;
     }
+
+    /**
+     * Datos públicos de Pago Móvil y tasa de referencia por negocio.
+     * Lectura puntual por `ownerUid` para la pantalla de seguimiento QR; nunca listados.
+     */
+    match /public_business_payment/{ownerUid} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update, delete: if isOwner(ownerUid) || isAdmin();
+    }
   }
 }

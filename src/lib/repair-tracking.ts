@@ -3,10 +3,12 @@
 import QRCode from "qrcode";
 import type { Firestore } from "firebase/firestore";
 import { deleteDoc, doc, getDoc, onSnapshot, setDoc } from "firebase/firestore";
-import type { RepairJob, RepairStatus, UserProfile } from "./types";
+import type { AppSettings, PublicBusinessPayment, RepairJob, RepairStatus, UserProfile } from "./types";
 import { normalizeWhatsAppPhone } from "./phone";
+import { normalizePagoMovilId, sanitizePagoMovilPhone } from "./pago-movil";
 
 export const PUBLIC_REPAIR_TRACKING_COLLECTION = "public_repair_tracking";
+export const PUBLIC_BUSINESS_PAYMENT_COLLECTION = "public_business_payment";
 
 export type SyncPublicRepairTrackingResult = {
   ok: boolean;
@@ -33,6 +35,13 @@ export const REPAIR_STATUSES: RepairStatus[] = [
   "Garantía",
 ];
 
+export interface PublicRepairTrackingPagoMovil {
+  showPagoMovil: boolean;
+  bank?: string;
+  idNumber?: string;
+  phone?: string;
+}
+
 export interface PublicRepairTracking {
   code: string;
   ownerUid: string;
@@ -47,6 +56,9 @@ export interface PublicRepairTracking {
   totalAmount: number;
   paidAmount: number;
   balanceDue: number;
+  isPromo?: boolean;
+  exchangeRate?: number;
+  pagoMovil?: PublicRepairTrackingPagoMovil;
   createdAt: string;
   updatedAt: string;
 }
@@ -56,6 +68,8 @@ type BuildPublicTrackingArgs = {
   profile?: UserProfile | null;
   ownerUid: string;
   now?: string;
+  bcvRate?: number;
+  parallelRate?: number;
 };
 
 export function normalizeTrackingCode(code: string | null | undefined): string {
@@ -131,6 +145,8 @@ export function buildPublicRepairTracking({
   profile,
   ownerUid,
   now,
+  bcvRate,
+  parallelRate,
 }: BuildPublicTrackingArgs): PublicRepairTracking | null {
   const code = normalizeTrackingCode(repairJob.id);
   if (!code || !ownerUid) return null;
@@ -143,6 +159,31 @@ export function buildPublicRepairTracking({
     profile?.showTicketLogo && isSafeBusinessLogoUrl(profile.ticketLogoUrl)
       ? profile.ticketLogoUrl
       : undefined;
+
+  const isPromo = Boolean(repairJob.isPromo);
+  const rawRate = isPromo ? (parallelRate ?? bcvRate) : bcvRate;
+  const exchangeRate =
+    typeof rawRate === "number" && Number.isFinite(rawRate) && rawRate > 0
+      ? rawRate
+      : undefined;
+
+  const pagoMovilBank = profile?.pagoMovilBank?.trim() || undefined;
+  const pagoMovilId = normalizePagoMovilId(profile?.pagoMovilId) || undefined;
+  const pagoMovilPhone = sanitizePagoMovilPhone(profile?.pagoMovilPhone) || undefined;
+  const showPagoMovil = Boolean(
+    profile?.showPagoMovilOnRepairTracking &&
+    pagoMovilBank &&
+    pagoMovilId &&
+    pagoMovilPhone
+  );
+  const pagoMovil: PublicRepairTrackingPagoMovil | undefined = showPagoMovil
+    ? {
+        showPagoMovil: true,
+        bank: pagoMovilBank,
+        idNumber: pagoMovilId,
+        phone: pagoMovilPhone,
+      }
+    : undefined;
 
   return {
     code,
@@ -160,6 +201,9 @@ export function buildPublicRepairTracking({
     totalAmount,
     paidAmount,
     balanceDue: Math.max(0, totalAmount - paidAmount),
+    isPromo,
+    exchangeRate,
+    pagoMovil,
     createdAt: repairJob.createdAt || timestamp,
     updatedAt: timestamp,
   };
@@ -176,6 +220,8 @@ export async function syncPublicRepairTracking(args: {
   repairJob: RepairJob;
   now?: string;
   requireOnline?: boolean;
+  bcvRate?: number;
+  parallelRate?: number;
 }): Promise<SyncPublicRepairTrackingResult> {
   try {
     if (
@@ -298,6 +344,31 @@ function parsePublicRepairTrackingData(
     totalAmount: toFiniteAmount(data.totalAmount),
     paidAmount: toFiniteAmount(data.paidAmount),
     balanceDue: toFiniteAmount(data.balanceDue),
+    isPromo: Boolean(data.isPromo),
+    exchangeRate:
+      typeof data.exchangeRate === "number" &&
+      Number.isFinite(data.exchangeRate) &&
+      data.exchangeRate > 0
+        ? data.exchangeRate
+        : undefined,
+    pagoMovil:
+      data.pagoMovil && typeof data.pagoMovil === "object"
+        ? {
+            showPagoMovil: Boolean(data.pagoMovil.showPagoMovil),
+            bank:
+              typeof data.pagoMovil.bank === "string" && data.pagoMovil.bank.trim()
+                ? data.pagoMovil.bank.trim()
+                : undefined,
+            idNumber:
+              typeof data.pagoMovil.idNumber === "string" && data.pagoMovil.idNumber.trim()
+                ? normalizePagoMovilId(data.pagoMovil.idNumber)
+                : undefined,
+            phone:
+              typeof data.pagoMovil.phone === "string" && data.pagoMovil.phone.trim()
+                ? sanitizePagoMovilPhone(data.pagoMovil.phone)
+                : undefined,
+          }
+        : undefined,
     createdAt:
       typeof data.createdAt === "string"
         ? data.createdAt
@@ -307,6 +378,142 @@ function parsePublicRepairTrackingData(
         ? data.updatedAt
         : new Date().toISOString(),
   };
+}
+
+function parsePublicBusinessPaymentData(
+  ownerUid: string,
+  rawData: unknown
+): PublicBusinessPayment | null {
+  if (!rawData || typeof rawData !== "object") return null;
+  const data = rawData as Partial<PublicBusinessPayment>;
+
+  const bcvRate =
+    typeof data.bcvRate === "number" && Number.isFinite(data.bcvRate) && data.bcvRate > 0
+      ? data.bcvRate
+      : undefined;
+  const parallelRate =
+    typeof data.parallelRate === "number" &&
+    Number.isFinite(data.parallelRate) &&
+    data.parallelRate > 0
+      ? data.parallelRate
+      : undefined;
+
+  return {
+    ownerUid: typeof data.ownerUid === "string" && data.ownerUid ? data.ownerUid : ownerUid,
+    showPagoMovil: Boolean(data.showPagoMovil),
+    pagoMovilBank:
+      typeof data.pagoMovilBank === "string" && data.pagoMovilBank.trim()
+        ? data.pagoMovilBank.trim()
+        : undefined,
+    pagoMovilId:
+      typeof data.pagoMovilId === "string" && data.pagoMovilId.trim()
+        ? normalizePagoMovilId(data.pagoMovilId)
+        : undefined,
+    pagoMovilPhone:
+      typeof data.pagoMovilPhone === "string" && data.pagoMovilPhone.trim()
+        ? sanitizePagoMovilPhone(data.pagoMovilPhone)
+        : undefined,
+    bcvRate,
+    parallelRate,
+    updatedAt:
+      typeof data.updatedAt === "string" ? data.updatedAt : new Date().toISOString(),
+  };
+}
+
+export function buildPublicBusinessPaymentPayload(args: {
+  ownerUid: string;
+  profile?: Partial<UserProfile> | null;
+  settings?: Partial<AppSettings> | null;
+  bcvRate?: number;
+  parallelRate?: number;
+  now?: string;
+}): PublicBusinessPayment {
+  const bcv = args.bcvRate ?? args.settings?.bcvRate;
+  const parallel = args.parallelRate ?? args.settings?.parallelRate;
+
+  return {
+    ownerUid: args.ownerUid,
+    showPagoMovil: Boolean(args.profile?.showPagoMovilOnRepairTracking),
+    pagoMovilBank: args.profile?.pagoMovilBank?.trim() || "",
+    pagoMovilId: normalizePagoMovilId(args.profile?.pagoMovilId) || "",
+    pagoMovilPhone: sanitizePagoMovilPhone(args.profile?.pagoMovilPhone) || "",
+    ...(typeof bcv === "number" && Number.isFinite(bcv) && bcv > 0
+      ? { bcvRate: bcv }
+      : {}),
+    ...(typeof parallel === "number" && Number.isFinite(parallel) && parallel > 0
+      ? { parallelRate: parallel }
+      : {}),
+    updatedAt: args.now || new Date().toISOString(),
+  };
+}
+
+/**
+ * Sincroniza la ficha pública de Pago Móvil y tasas del negocio en `public_business_payment/{ownerUid}`.
+ */
+export async function syncPublicBusinessPayment(args: {
+  firestore: Firestore;
+  ownerUid: string;
+  profile?: Partial<UserProfile> | null;
+  settings?: Partial<AppSettings> | null;
+  bcvRate?: number;
+  parallelRate?: number;
+  now?: string;
+}): Promise<boolean> {
+  if (!args.ownerUid) return false;
+  try {
+    const payload = buildPublicBusinessPaymentPayload(args);
+    await setDoc(
+      doc(args.firestore, PUBLIC_BUSINESS_PAYMENT_COLLECTION, args.ownerUid),
+      stripUndefined(payload as unknown as Record<string, unknown>),
+      { merge: true }
+    );
+    return true;
+  } catch (error) {
+    console.warn("[RepairTracking] No se pudo sincronizar public_business_payment:", error);
+    return false;
+  }
+}
+
+/** Consulta puntual por ownerUid para la vista pública de seguimiento QR. */
+export async function fetchPublicBusinessPayment(
+  firestore: Firestore,
+  ownerUid: string
+): Promise<PublicBusinessPayment | null> {
+  const cleanUid = String(ownerUid || "").trim();
+  if (!cleanUid) return null;
+
+  const snapshot = await getDoc(
+    doc(firestore, PUBLIC_BUSINESS_PAYMENT_COLLECTION, cleanUid)
+  );
+  if (!snapshot.exists()) return null;
+
+  return parsePublicBusinessPaymentData(cleanUid, snapshot.data());
+}
+
+/** Escucha en tiempo real la ficha pública de pago y tasas del negocio. */
+export function subscribePublicBusinessPayment(
+  firestore: Firestore,
+  ownerUid: string,
+  onData: (payment: PublicBusinessPayment | null) => void,
+  onError?: (error: Error) => void
+): () => void {
+  const cleanUid = String(ownerUid || "").trim();
+  if (!cleanUid) {
+    onData(null);
+    return () => {};
+  }
+
+  return onSnapshot(
+    doc(firestore, PUBLIC_BUSINESS_PAYMENT_COLLECTION, cleanUid),
+    (snapshot) => {
+      if (!snapshot.exists()) {
+        onData(null);
+        return;
+      }
+      onData(parsePublicBusinessPaymentData(cleanUid, snapshot.data()));
+    },
+    (error) => onError?.(error)
+  );
 }
 
 /**

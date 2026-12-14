@@ -462,4 +462,20 @@ export type UserProfile = {
   repairWarrantyPolicy?: string;
   repairPickupPolicy?: string;
   repairDisclaimer?: string;
+  /** Datos de Pago Móvil del negocio para mostrar en seguimiento QR de reparaciones. */
+  pagoMovilBank?: string;
+  pagoMovilId?: string;
+  pagoMovilPhone?: string;
+  showPagoMovilOnRepairTracking?: boolean;
 };
+
+export interface PublicBusinessPayment {
+  ownerUid: string;
+  showPagoMovil: boolean;
+  pagoMovilBank?: string;
+  pagoMovilId?: string;
+  pagoMovilPhone?: string;
+  bcvRate?: number;
+  parallelRate?: number;
+  updatedAt: string;
+}
