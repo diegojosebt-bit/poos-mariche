@@ -17,11 +17,11 @@ export function SplashScreen({ exiting = false }: { exiting?: boolean }) {
           height={128}
           fetchPriority="high"
           decoding="async"
-          className="mm-splash-logo w-28 sm:w-32"
+          className="mm-splash-logo h-20 w-20 sm:h-32 sm:w-32 object-contain"
           draggable={false}
         />
 
-        <div className="mm-splash-word mt-6 text-center">
+        <div className="mm-splash-word mt-4 sm:mt-6 text-center">
           <p className="text-xl font-black tracking-tight text-white">
             Cobranza Online
           </p>
