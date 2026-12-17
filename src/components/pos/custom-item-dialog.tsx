@@ -21,14 +21,27 @@ import { hasCashierSystemActive, canOperatorPerform } from "@/lib/cashiers";
 
 type CustomItemDialogProps = {
   onAddCustomItem: (name: string, price: number, costPrice: number) => void;
-  /** Disparador alternativo (por ejemplo, una fila dentro de una hoja). */
-  trigger?: React.ReactNode;
+  /** Disparador alternativo (por ejemplo, una fila dentro de una hoja). Pasar `null` si se controla con `open`. */
+  trigger?: React.ReactNode | null;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 };
 
 type CurrencyMode = "USD" | "Bs";
 
-export function CustomItemDialog({ onAddCustomItem, trigger }: CustomItemDialogProps) {
-  const [open, setOpen] = useState(false);
+export function CustomItemDialog({
+  onAddCustomItem,
+  trigger,
+  open: controlledOpen,
+  onOpenChange,
+}: CustomItemDialogProps) {
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = controlledOpen !== undefined;
+  const open = isControlled ? controlledOpen : internalOpen;
+  const setOpen = (next: boolean) => {
+    if (!isControlled) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
   const [name, setName] = useState("");
   const [costPrice, setCostPrice] = useState<string>("");
   const [price, setPrice] = useState<string>("");
@@ -111,13 +124,15 @@ export function CustomItemDialog({ onAddCustomItem, trigger }: CustomItemDialogP
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        {trigger ?? (
-          <Button variant="outline" size="icon" className="border-slate-200 bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-50 shadow-2xs" title="Añadir Artículo Manual">
-            <Plus className="h-4 w-4" />
-          </Button>
-        )}
-      </DialogTrigger>
+      {trigger !== null && (
+        <DialogTrigger asChild>
+          {trigger ?? (
+            <Button variant="outline" size="icon" className="border-slate-200 bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-50 shadow-2xs" title="Añadir Artículo Manual">
+              <Plus className="h-4 w-4" />
+            </Button>
+          )}
+        </DialogTrigger>
+      )}
       <DialogContent className="sm:max-w-sm bg-white border-slate-200 text-slate-900 shadow-xl">
         <DialogHeader>
           <DialogTitle className="uppercase font-bold text-slate-900">Venta Rápida</DialogTitle>

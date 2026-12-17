@@ -36,11 +36,13 @@ import { useDashboardStore } from "@/contexts/dashboard-context";
 
 type HeldSalesSheetProps = {
   heldSales: HeldSale[];
-  trigger?: ReactNode;
+  trigger?: ReactNode | null;
   onSaleRestored?: () => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 };
 
-export function HeldSalesSheet({ heldSales, trigger, onSaleRestored }: HeldSalesSheetProps) {
+export function HeldSalesSheet({ heldSales, trigger, onSaleRestored, open, onOpenChange }: HeldSalesSheetProps) {
     const { firestore, user } = useFirebase();
     const { removeCachedItem } = useDashboardStore();
     const router = useRouter();
@@ -66,27 +68,29 @@ export function HeldSalesSheet({ heldSales, trigger, onSaleRestored }: HeldSales
     };
 
   return (
-    <Sheet>
-      <SheetTrigger asChild>
-        {trigger ?? (
-          <Button
-            variant="outline"
-            className="relative h-8 md:h-9 px-2.5 md:px-3.5 rounded-full border-slate-200/90 bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-50 shadow-2xs transition-all flex items-center gap-1.5"
-            aria-label={`Ventas en espera (${heldSales.length})`}
-            title={`Ventas en espera (${heldSales.length})`}
-          >
-            <FolderClock className="h-3.5 w-3.5 text-blue-600 shrink-0" />
-            <span className="hidden xl:inline font-medium text-xs">En Espera</span>
-            {heldSales.length > 0 ? (
-              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-600 px-1 text-[10px] font-medium text-white">
-                {heldSales.length}
-              </span>
-            ) : (
-              <span className="hidden xl:inline text-[11px] font-normal text-slate-400">(0)</span>
-            )}
-          </Button>
-        )}
-      </SheetTrigger>
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      {trigger !== null && (
+        <SheetTrigger asChild>
+          {trigger ?? (
+            <Button
+              variant="outline"
+              className="relative h-8 md:h-9 px-2.5 md:px-3.5 rounded-full border-slate-200/90 bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-50 shadow-2xs transition-all flex items-center gap-1.5"
+              aria-label={`Ventas en espera (${heldSales.length})`}
+              title={`Ventas en espera (${heldSales.length})`}
+            >
+              <FolderClock className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+              <span className="hidden xl:inline font-medium text-xs">En Espera</span>
+              {heldSales.length > 0 ? (
+                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-600 px-1 text-[10px] font-medium text-white">
+                  {heldSales.length}
+                </span>
+              ) : (
+                <span className="hidden xl:inline text-[11px] font-normal text-slate-400">(0)</span>
+              )}
+            </Button>
+          )}
+        </SheetTrigger>
+      )}
       <SheetContent className="bg-white border-slate-200 text-slate-900 shadow-xl">
         <SheetHeader>
           <SheetTitle className="text-slate-900 font-bold">Ventas en Espera</SheetTitle>

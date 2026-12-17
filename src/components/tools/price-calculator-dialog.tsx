@@ -19,7 +19,15 @@ import { Skeleton } from "../ui/skeleton";
 import { useDashboardStore } from "@/contexts/dashboard-context";
 import { hasCashierSystemActive, canOperatorPerform } from "@/lib/cashiers";
 
-export function PriceCalculatorDialog({ children }: { children: React.ReactNode }) {
+export function PriceCalculatorDialog({
+  children,
+  open,
+  onOpenChange,
+}: {
+  children?: React.ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
   const { profile, activeOperator } = useDashboardStore();
   const cashierMode = hasCashierSystemActive(profile);
   const canViewCosts = !cashierMode || canOperatorPerform(activeOperator, 'canViewCostsAndProfits');
@@ -35,8 +43,8 @@ export function PriceCalculatorDialog({ children }: { children: React.ReactNode 
   const suggestedPromoPrice = costValue > 0 ? costValue * (1 + profitMargin / 100) : 0;
 
   return (
-    <Dialog>
-      <DialogTrigger asChild>{children}</DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {children ? <DialogTrigger asChild>{children}</DialogTrigger> : null}
       <DialogContent className="sm:max-w-md bg-white border-slate-200 text-slate-900 shadow-xl">
         <DialogHeader>
           <DialogTitle className="text-slate-900 font-bold">Calculadora de Precios</DialogTitle>
