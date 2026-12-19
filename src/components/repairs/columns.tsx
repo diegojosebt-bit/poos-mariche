@@ -763,33 +763,9 @@ export const ActionsCell = ({
         );
     }
 
-    const createdDateObj = (() => {
-        if (!repairJob.createdAt) return null;
-        try {
-            const parsed = parseISO(repairJob.createdAt);
-            return Number.isNaN(parsed.getTime()) ? null : parsed;
-        } catch {
-            return null;
-        }
-    })();
-
     return (
         <>
-            <div className="flex items-center justify-end gap-1.5">
-                {!mobile && createdDateObj && (
-                    <div
-                        className="flex flex-col items-end leading-tight text-right tabular-nums shrink-0"
-                        title={`Registrada: ${format(createdDateObj, "dd/MM/yyyy · hh:mm a", { locale: es })}`}
-                    >
-                        <span className="text-[11px] font-medium text-slate-600 whitespace-nowrap">
-                            {format(createdDateObj, "dd/MM/yy", { locale: es })}
-                        </span>
-                        <span className="text-[10px] text-slate-400 whitespace-nowrap">
-                            {format(createdDateObj, "hh:mm a", { locale: es })}
-                        </span>
-                    </div>
-                )}
-
+            <div className="flex items-center justify-end gap-1">
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                     <Button
@@ -1330,9 +1306,38 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
 
 export const columns: ColumnDef<RepairJob>[] = [
   {
+    accessorKey: "createdAt",
+    meta: { className: "whitespace-nowrap" },
+    header: () => <span className="whitespace-nowrap">Ingreso</span>,
+    cell: ({ row }) => {
+      const raw = row.original.createdAt;
+      if (!raw) return <span className="text-[11px] text-slate-400">—</span>;
+      try {
+        const parsed = parseISO(raw);
+        if (Number.isNaN(parsed.getTime())) return <span className="text-[11px] text-slate-400">—</span>;
+        return (
+          <div
+            className="flex flex-col leading-tight tabular-nums whitespace-nowrap"
+            title={`Ingreso: ${format(parsed, "dd/MM/yyyy · hh:mm a", { locale: es })}`}
+          >
+            <span className="text-[11px] font-medium text-slate-700">
+              {format(parsed, "dd/MM/yy", { locale: es })}
+            </span>
+            <span className="text-[10px] text-slate-400">
+              {format(parsed, "hh:mm a", { locale: es })}
+            </span>
+          </div>
+        );
+      } catch {
+        return <span className="text-[11px] text-slate-400">—</span>;
+      }
+    },
+  },
+  {
     accessorKey: "id",
+    meta: { className: "whitespace-nowrap" },
     header: "ID",
-    cell: ({ row }) => <div className="font-mono text-[10px] text-muted-foreground">{row.original.id}</div>,
+    cell: ({ row }) => <div className="font-mono text-[10px] text-muted-foreground whitespace-nowrap">{row.original.id}</div>,
   },
   {
     accessorKey: "customerName",
