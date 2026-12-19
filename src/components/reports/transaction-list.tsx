@@ -8,8 +8,8 @@ import { useCurrency } from "@/hooks/use-currency";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { ReceiptView, handlePrintReceipt } from "../pos/receipt-view";
 import { Button } from "../ui/button";
-import { Printer, Undo2, AlertTriangle, Calendar as CalendarIcon, Search, X as ClearIcon, Filter, CreditCard, Banknote, Landmark, Smartphone, DollarSign, ArrowDownLeft, ArrowUpRight, Sigma, Loader2, ChevronLeft, ChevronRight, ChevronDown, User, Coins, ShoppingBag, ListChecks, CheckCircle2 } from "lucide-react";
-import React, { useState, useMemo, useEffect } from "react";
+import { Printer, Undo2, AlertTriangle, Calendar as CalendarIcon, Search, X as ClearIcon, Filter, CreditCard, Banknote, Landmark, Smartphone, DollarSign, ArrowDownLeft, ArrowUpRight, Sigma, Loader2, ChevronLeft, ChevronRight, ChevronDown, User, Coins, ShoppingBag, ListChecks, CheckCircle2, Wrench } from "lucide-react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "../ui/skeleton";
 import { AdminAuthDialog } from "../admin-auth-dialog";
@@ -17,7 +17,7 @@ import { TablePaginationBar } from "../table-pagination-bar";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../ui/alert-dialog";
 import { useFirebase } from "@/firebase";
 import { useDashboardStore } from "@/contexts/dashboard-context";
-import { doc, runTransaction, getDoc, type DocumentSnapshot } from "firebase/firestore";
+import { doc, runTransaction, getDoc, collection, query, where, getDocs, type DocumentSnapshot } from "firebase/firestore";
 import { saleStatsWrites } from '@/lib/firestore/rollups';
 import { queryCache, type WithId } from '@/lib/firestore/query-cache';
 import { invalidateStatsRange } from '@/lib/firestore/stats-range';
@@ -73,6 +73,25 @@ const methodIcons: Record<string, any> = {
 };
 
 const ITEMS_PER_PAGE = 20;
+
+/**
+ * Reconoce un folio completo de reparación (`R-261212-4420`, con o sin guiones).
+ * Solo un folio completo dispara consulta puntual en servidor para no consumir lecturas al escribir a medias.
+ */
+function parseRepairFolio(term: string): string | null {
+    const raw = term.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!raw.startsWith('R')) return null;
+
+    const digits = raw.slice(1);
+    if (digits.length !== 10 || !/^\d{10}$/.test(digits)) return null;
+    return `R-${digits.slice(0, 6)}-${digits.slice(6)}`;
+}
+
+function getSaleRepairFolio(sale: Sale): string | null {
+    if (sale.repairJobId) return sale.repairJobId;
+    const repairItem = sale.items?.find((item) => item.isRepair && item.productId);
+    return repairItem?.productId || null;
+}
 
 const REFUND_ID_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
@@ -428,7 +447,73 @@ export function TransactionList({ sales, isLoading, hasMore, isLoadingMore, onLo
     const [searchRef, setSearchRef] = useState("");
     const [currentPage, setCurrentPage] = useState(1);
     const [expandedSaleId, setExpandedSaleId] = useState<string | null>(null);
+    const [remoteRepairSales, setRemoteRepairSales] = useState<Sale[]>([]);
+    const [isSearchingRepair, setIsSearchingRepair] = useState(false);
+    const repairSearchCacheRef = useRef<Map<string, Sale[]>>(new Map());
     const { profile } = useDashboardStore();
+
+    // Búsqueda puntual en servidor (getDocs sin listener) SOLO cuando se introduce un folio completo R-YYMMDD-XXXX.
+    useEffect(() => {
+        const folio = parseRepairFolio(searchRef.trim());
+        if (!folio || !firestore || !user) {
+            setRemoteRepairSales([]);
+            setIsSearchingRepair(false);
+            return;
+        }
+
+        const cached = repairSearchCacheRef.current.get(folio);
+        if (cached) {
+            setRemoteRepairSales(cached);
+            setIsSearchingRepair(false);
+            return;
+        }
+
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+            setRemoteRepairSales([]);
+            setIsSearchingRepair(false);
+            return;
+        }
+
+        let cancelled = false;
+        const timer = window.setTimeout(async () => {
+            setIsSearchingRepair(true);
+            try {
+                const q = query(
+                    collection(firestore, 'users', user.uid, 'sale_transactions'),
+                    where('repairJobId', '==', folio)
+                );
+                const snap = await getDocs(q);
+                if (cancelled) return;
+                const found = snap.docs.map((d) => ({ ...d.data(), id: d.id } as Sale));
+                repairSearchCacheRef.current.set(folio, found);
+                setRemoteRepairSales(found);
+            } catch (err) {
+                console.warn('[TransactionList] Error buscando pagos de reparación:', err);
+                if (!cancelled) setRemoteRepairSales([]);
+            } finally {
+                if (!cancelled) setIsSearchingRepair(false);
+            }
+        }, 300);
+
+        return () => {
+            cancelled = true;
+            window.clearTimeout(timer);
+        };
+    }, [searchRef, firestore, user]);
+
+    const mergedSales = useMemo(() => {
+        if (remoteRepairSales.length === 0) return sales || [];
+        const byId = new Map<string, Sale>();
+        for (const s of sales || []) {
+            if (s.id) byId.set(s.id, s);
+        }
+        for (const s of remoteRepairSales) {
+            if (s.id && !byId.has(s.id)) {
+                byId.set(s.id, s);
+            }
+        }
+        return Array.from(byId.values());
+    }, [sales, remoteRepairSales]);
 
     const onReprint = async (sale: Sale) => {
         let repairData = null;
@@ -452,9 +537,13 @@ export function TransactionList({ sales, isLoading, hasMore, isLoadingMore, onLo
     };
 
     const filteredSales = useMemo(() => {
-        if (!sales) return [];
+        if (!mergedSales.length) return [];
+
+        const trimmedSearch = searchRef.trim();
+        const term = trimmedSearch.toLowerCase();
+        const parsedFolio = trimmedSearch ? parseRepairFolio(trimmedSearch)?.toLowerCase() : null;
         
-        return sales.filter(sale => {
+        return mergedSales.filter(sale => {
             if (dateRange?.from) {
                 const saleDate = parseISO(sale.transactionDate);
                 const start = startOfDay(dateRange.from);
@@ -469,12 +558,23 @@ export function TransactionList({ sales, isLoading, hasMore, isLoadingMore, onLo
                 if (!hasMethod && !hasChangeInMethod && !hasRefundInMethod) return false;
             }
 
-            if (searchRef.trim()) {
-                const term = searchRef.toLowerCase();
+            if (term) {
                 const matchesRef = sale.payments.some(p => p.reference?.toLowerCase().includes(term));
                 const matchesId = sale.id?.toLowerCase().includes(term);
                 const matchesCustomer = sale.customerName?.toLowerCase().includes(term) || sale.customerID?.toLowerCase().includes(term);
-                if (!matchesRef && !matchesId && !matchesCustomer) return false;
+                const repairFolio = getSaleRepairFolio(sale)?.toLowerCase();
+                const matchesRepairId = Boolean(
+                    repairFolio && (repairFolio.includes(term) || (parsedFolio && repairFolio === parsedFolio))
+                );
+                const matchesItems = sale.items?.some(item =>
+                    item.productId?.toLowerCase().includes(term) ||
+                    item.name?.toLowerCase().includes(term) ||
+                    (parsedFolio && (
+                        item.productId?.toLowerCase() === parsedFolio ||
+                        item.name?.toLowerCase().includes(parsedFolio)
+                    ))
+                );
+                if (!matchesRef && !matchesId && !matchesCustomer && !matchesRepairId && !matchesItems) return false;
             }
 
             return true;
@@ -483,7 +583,7 @@ export function TransactionList({ sales, isLoading, hasMore, isLoadingMore, onLo
             const dateB = b.transactionDate ? new Date(b.transactionDate).getTime() : 0;
             return dateB - dateA;
         });
-    }, [sales, dateRange, methodFilter, searchRef]);
+    }, [mergedSales, dateRange, methodFilter, searchRef]);
 
     useEffect(() => {
         setCurrentPage(1);
@@ -528,9 +628,13 @@ export function TransactionList({ sales, isLoading, hasMore, isLoadingMore, onLo
                 </Select>
 
                 <div className="relative">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                    {isSearchingRepair ? (
+                        <Loader2 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 animate-spin text-blue-600" />
+                    ) : (
+                        <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                    )}
                     <Input
-                        placeholder="Cliente, ID o referencia..."
+                        placeholder="Cliente, folio R-..., ID o referencia..."
                         className="h-10 sm:h-9 rounded-xl border-slate-200 bg-white pl-8 text-xs text-slate-900 placeholder:text-slate-400 focus-visible:border-blue-500"
                         value={searchRef}
                         onChange={(e) => setSearchRef(e.target.value)}
@@ -555,6 +659,7 @@ export function TransactionList({ sales, isLoading, hasMore, isLoadingMore, onLo
                 ) : (
                     paginatedSales.map((sale) => {
                         const isOpen = expandedSaleId === sale.id;
+                        const repairFolio = getSaleRepairFolio(sale);
                         return (
                             <div key={sale.id} className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-2xs transition-colors">
                                 <button
@@ -571,6 +676,12 @@ export function TransactionList({ sales, isLoading, hasMore, isLoadingMore, onLo
                                             <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500">
                                                 {sale.id}
                                             </span>
+                                            {repairFolio && (
+                                                <span className="inline-flex items-center gap-1 rounded-md border border-blue-200/80 bg-blue-50/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-blue-700">
+                                                    <Wrench className="h-2.5 w-2.5 shrink-0" />
+                                                    {repairFolio}
+                                                </span>
+                                            )}
                                             {sale.cashierName && (
                                                 <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-px text-[10px] font-medium text-slate-600">
                                                     {sale.cashierName}
