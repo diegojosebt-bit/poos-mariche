@@ -763,47 +763,31 @@ export const ActionsCell = ({
         );
     }
 
+    const createdDateObj = (() => {
+        if (!repairJob.createdAt) return null;
+        try {
+            const parsed = parseISO(repairJob.createdAt);
+            return Number.isNaN(parsed.getTime()) ? null : parsed;
+        } catch {
+            return null;
+        }
+    })();
+
     return (
         <>
-            <div className="flex items-center justify-end gap-1">
-                {showTrackingButton && profile?.showRepairQr !== false && profile?.enableRepairs !== false && (
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                className="h-8 px-2.5 text-xs font-medium rounded-lg border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                                aria-label="Opciones de seguimiento"
-                                title="Seguimiento público"
-                            >
-                                <QrCode className="h-3.5 w-3.5" />
-                                <span className="hidden sm:inline">Seguimiento</span>
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                            <DropdownMenuLabel>Seguimiento del cliente</DropdownMenuLabel>
-                            <DropdownMenuItem
-                                onSelect={(event) => {
-                                    event.preventDefault();
-                                    void handleCopyTrackingLink();
-                                }}
-                            >
-                                <Link2 className="mr-2 h-4 w-4" />
-                                Copiar enlace
-                            </DropdownMenuItem>
-                            {repairJob.customerPhone && (
-                                <DropdownMenuItem
-                                    onSelect={(event) => {
-                                        event.preventDefault();
-                                        void handleWhatsAppTracking();
-                                    }}
-                                >
-                                    <MessageCircle className="mr-2 h-4 w-4 text-emerald-600" />
-                                    Enviar por WhatsApp
-                                </DropdownMenuItem>
-                            )}
-                        </DropdownMenuContent>
-                    </DropdownMenu>
+            <div className="flex items-center justify-end gap-1.5">
+                {!mobile && createdDateObj && (
+                    <div
+                        className="flex flex-col items-end leading-tight text-right tabular-nums shrink-0"
+                        title={`Registrada: ${format(createdDateObj, "dd/MM/yyyy · hh:mm a", { locale: es })}`}
+                    >
+                        <span className="text-[11px] font-medium text-slate-600 whitespace-nowrap">
+                            {format(createdDateObj, "dd/MM/yy", { locale: es })}
+                        </span>
+                        <span className="text-[10px] text-slate-400 whitespace-nowrap">
+                            {format(createdDateObj, "hh:mm a", { locale: es })}
+                        </span>
+                    </div>
                 )}
 
                 <DropdownMenu>
@@ -919,6 +903,37 @@ export const ActionsCell = ({
                         })()}
 
                         <DropdownMenuSeparator />
+
+                        {profile?.showRepairQr !== false && profile?.enableRepairs !== false && (
+                            <DropdownMenuSub>
+                                <DropdownMenuSubTrigger>
+                                    <QrCode className="mr-2 h-4 w-4 text-blue-600" />
+                                    Seguimiento
+                                </DropdownMenuSubTrigger>
+                                <DropdownMenuSubContent>
+                                    <DropdownMenuItem
+                                        onSelect={(event) => {
+                                            event.preventDefault();
+                                            void handleCopyTrackingLink();
+                                        }}
+                                    >
+                                        <Link2 className="mr-2 h-4 w-4" />
+                                        Copiar enlace
+                                    </DropdownMenuItem>
+                                    {repairJob.customerPhone && (
+                                        <DropdownMenuItem
+                                            onSelect={(event) => {
+                                                event.preventDefault();
+                                                void handleWhatsAppTracking();
+                                            }}
+                                        >
+                                            <MessageCircle className="mr-2 h-4 w-4 text-emerald-600" />
+                                            Enviar por WhatsApp
+                                        </DropdownMenuItem>
+                                    )}
+                                </DropdownMenuSubContent>
+                            </DropdownMenuSub>
+                        )}
 
                         <DropdownMenuSub>
                             <DropdownMenuSubTrigger>

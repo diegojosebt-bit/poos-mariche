@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { ChevronDown, Lock } from "lucide-react";
+import { format as formatDate, parseISO } from "date-fns";
+import { es } from "date-fns/locale";
 
 import type { RepairJob, RepairStatus } from "@/lib/types";
 import { useCurrency } from "@/hooks/use-currency";
@@ -93,6 +95,17 @@ export function MobileRepairCard({ job, table }: MobileRepairCardProps) {
 
   const toggle = () => setExpanded((value) => !value);
 
+  const createdDateLabel = (() => {
+    if (!job.createdAt) return null;
+    try {
+      const parsed = parseISO(job.createdAt);
+      if (Number.isNaN(parsed.getTime())) return null;
+      return formatDate(parsed, "dd/MM/yy · hh:mm a", { locale: es });
+    } catch {
+      return null;
+    }
+  })();
+
   return (
     <article
       className={cn(
@@ -156,15 +169,22 @@ export function MobileRepairCard({ job, table }: MobileRepairCardProps) {
       </div>
 
       <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
-        <span
-          className={cn(
-            "inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap",
-            statusBadge.className,
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            className={cn(
+              "inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap shrink-0",
+              statusBadge.className,
+            )}
+            title={statusBadge.label}
+          >
+            {statusBadge.label}
+          </span>
+          {createdDateLabel && (
+            <span className="truncate text-[10px] tabular-nums text-slate-400">
+              {createdDateLabel}
+            </span>
           )}
-          title={statusBadge.label}
-        >
-          {statusBadge.label}
-        </span>
+        </div>
 
         {!isDeleted && (
           <div className="flex shrink-0 items-center gap-1.5">
