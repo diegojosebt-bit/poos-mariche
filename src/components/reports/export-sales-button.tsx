@@ -230,22 +230,20 @@ export function ExportSalesButton({ products, repairJobs, fiados }: ExportSalesB
             });
         });
 
-        // Agrupar actividad de reparaciones
-        const repairItem = sale.items.find(i => i.isRepair);
-        const rId = sale.repairJobId || repairItem?.productId;
-        
-        if (rId && repairItem) {
+        // Agrupar actividad de reparaciones (soporta 1 o múltiples equipos cobrados en la misma venta)
+        const repairItemsInSale = sale.items.filter(i => i.isRepair);
+        for (const repairItem of repairItemsInSale) {
+            const rId = repairItem.productId || sale.repairJobId;
+            if (!rId) continue;
+
             const repairRevenueInThisSaleNominal = (repairItem.price * repairItem.quantity) * collectionRatio;
-            // Igual que en las líneas de producto: el ingreso ya viene prorrateado
-            // por `collectionRatio`. Antes se multiplicaba por `rateFactor`, una
-            // variable inexistente que hacía fallar la exportación con reparaciones.
             const repairRealRevenueInThisSale = repairRevenueInThisSaleNominal;
             
             if (repairRevenueInThisSaleNominal > 0) {
                 const repairJob = repairJobs.find(job => job.id === rId);
                 const repairFrozenCost = (repairItem.costPrice && repairItem.costPrice > 0)
                     ? (repairItem.costPrice * repairItem.quantity)
-                    : (productItemsInSale.length === 0 && typeof sale.costPrice === 'number' && sale.costPrice > 0 ? sale.costPrice : 0);
+                    : (productItemsInSale.length === 0 && repairItemsInSale.length === 1 && typeof sale.costPrice === 'number' && sale.costPrice > 0 ? sale.costPrice : 0);
 
                 const existing = repairsActivity.get(rId);
                 if (existing) {

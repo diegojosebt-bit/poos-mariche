@@ -31,6 +31,10 @@ export interface OfflineSaleOperation {
       repairJobId: string;
       data: any;
     } | null;
+    repairUpdates?: Array<{
+      repairJobId: string;
+      data: any;
+    }>;
     statsUpdate: {
       incomeUSD: number;
       profitUSD: number;
@@ -189,9 +193,14 @@ export async function syncOfflineQueue(
           if (!refsToCheck.has(ref.path)) refsToCheck.set(ref.path, ref);
         }
         let jobPath: string | undefined;
-        if (op.payload.repairUpdate?.repairJobId) {
-          const jobRef = doc(firestore, 'users', userId, 'repair_jobs', op.payload.repairUpdate.repairJobId);
-          jobPath = jobRef.path;
+        const opRepairUpdates = [
+          ...(op.payload.repairUpdates ?? []),
+          ...(op.payload.repairUpdate?.repairJobId ? [op.payload.repairUpdate] : []),
+        ];
+        for (const ru of opRepairUpdates) {
+          if (!ru?.repairJobId) continue;
+          const jobRef = doc(firestore, 'users', userId, 'repair_jobs', ru.repairJobId);
+          if (!jobPath) jobPath = jobRef.path;
           if (!refsToCheck.has(jobRef.path)) refsToCheck.set(jobRef.path, jobRef);
         }
         pathsByOp.set(op.id, { products, job: jobPath });
@@ -251,13 +260,20 @@ export async function syncOfflineQueue(
             console.warn('[offline-sync] No se pudieron preparar los agregados:', statsError);
           }
 
-          // 4. Actualizar estado de reparación si aplica (si sigue existiendo)
-          if (repairUpdate?.repairJobId && repairUpdate?.data) {
-            const jobRef = doc(firestore, 'users', userId, 'repair_jobs', repairUpdate.repairJobId);
+          // 4. Actualizar estado de reparación(es) si aplica (sólo documentos vivos)
+          const seenRepairIds = new Set<string>();
+          const allRepairUpdates = [
+            ...(op.payload.repairUpdates ?? []),
+            ...(repairUpdate?.repairJobId && repairUpdate?.data ? [repairUpdate] : []),
+          ];
+          for (const ru of allRepairUpdates) {
+            if (!ru?.repairJobId || !ru?.data || seenRepairIds.has(ru.repairJobId)) continue;
+            seenRepairIds.add(ru.repairJobId);
+            const jobRef = doc(firestore, 'users', userId, 'repair_jobs', ru.repairJobId);
             if (alive.has(jobRef.path)) {
-              batch.update(jobRef, repairUpdate.data);
+              batch.update(jobRef, ru.data);
             } else {
-              skipped.push(repairUpdate.repairJobId);
+              skipped.push(ru.repairJobId);
             }
           }
         }

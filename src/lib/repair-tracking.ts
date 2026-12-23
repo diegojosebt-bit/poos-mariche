@@ -59,6 +59,8 @@ export interface PublicRepairTracking {
   isPromo?: boolean;
   exchangeRate?: number;
   pagoMovil?: PublicRepairTrackingPagoMovil;
+  batchId?: string;
+  siblingCodes?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -185,6 +187,26 @@ export function buildPublicRepairTracking({
       }
     : undefined;
 
+  const rawBatchId = typeof repairJob.batchId === "string" ? repairJob.batchId.trim() : "";
+  const siblingCodes = (() => {
+    if (!Array.isArray(repairJob.batchJobIds) || repairJob.batchJobIds.length < 2) {
+      return undefined;
+    }
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const rawId of repairJob.batchJobIds) {
+      const normalizedId = normalizeTrackingCode(rawId);
+      if (normalizedId && !seen.has(normalizedId)) {
+        seen.add(normalizedId);
+        list.push(normalizedId);
+      }
+    }
+    if (!seen.has(code)) {
+      list.unshift(code);
+    }
+    return list.length > 1 ? list.slice(0, 20) : undefined;
+  })();
+
   return {
     code,
     ownerUid,
@@ -204,6 +226,8 @@ export function buildPublicRepairTracking({
     isPromo,
     exchangeRate,
     pagoMovil,
+    batchId: rawBatchId || undefined,
+    siblingCodes,
     createdAt: repairJob.createdAt || timestamp,
     updatedAt: timestamp,
   };
@@ -369,6 +393,26 @@ function parsePublicRepairTrackingData(
                 : undefined,
           }
         : undefined,
+    batchId:
+      typeof data.batchId === "string" && data.batchId.trim()
+        ? data.batchId.trim()
+        : undefined,
+    siblingCodes: Array.isArray(data.siblingCodes)
+      ? (() => {
+          const seen = new Set<string>();
+          const list: string[] = [];
+          for (const entry of data.siblingCodes) {
+            const normalizedEntry = normalizeTrackingCode(
+              typeof entry === "string" ? entry : ""
+            );
+            if (normalizedEntry && !seen.has(normalizedEntry)) {
+              seen.add(normalizedEntry);
+              list.push(normalizedEntry);
+            }
+          }
+          return list.length > 1 ? list.slice(0, 20) : undefined;
+        })()
+      : undefined,
     createdAt:
       typeof data.createdAt === "string"
         ? data.createdAt

@@ -35,7 +35,11 @@ export function ReceiptView({ sale, currency, businessName, profile, repairData 
     const showInfo = profile?.showInfoOnReceipt;
     const showRate = profile?.showRateOnReceipt !== false;
     const showLogo = Boolean(profile?.showTicketLogo && profile?.ticketLogoUrl);
-    const isRepairReceipt = !!sale.repairJobId && repairData;
+    const multiAllocations = Array.isArray(sale.repairAllocations) && sale.repairAllocations.length > 1
+        ? sale.repairAllocations
+        : null;
+    const isMultiRepairReceipt = Boolean(multiAllocations);
+    const isRepairReceipt = !isMultiRepairReceipt && !!sale.repairJobId && !!repairData;
     
     const bcvRate = sale.bcvRateAtTime || 1;
     const totalBs = sale.totalAmount * bcvRate;
@@ -136,7 +140,7 @@ export function ReceiptView({ sale, currency, businessName, profile, repairData 
                 </div>
             </div>
 
-            {isRepairReceipt && (
+            {isRepairReceipt && repairData && (
                 <div className="repair-consolidation mt-2 border p-1 bg-slate-50">
                     <p className="section-subtitle text-center border-b mb-1">RESUMEN DE CUENTA</p>
                     <div className="flex-row-between text-[7pt]">
@@ -145,11 +149,44 @@ export function ReceiptView({ sale, currency, businessName, profile, repairData 
                     </div>
                     <div className="flex-row-between text-[7pt]">
                         <span>ABONADO PREVIO:</span>
-                        <span>-${formatCurrency(repairData.amountPaid - (sale.actualPaidAmount || 0), 'USD')}</span>
+                        <span>-${formatCurrency(Math.max(0, repairData.amountPaid - (sale.actualPaidAmount || 0)), 'USD')}</span>
                     </div>
                     <div className="flex-row-between bold-header text-[8pt] border-t mt-1">
                         <span>SALDO RESTANTE:</span>
                         <span>${formatCurrency(Math.max(0, repairData.estimatedCost - repairData.amountPaid), 'USD')}</span>
+                    </div>
+                </div>
+            )}
+
+            {multiAllocations && (
+                <div className="repair-consolidation mt-2 border p-1 bg-slate-50">
+                    <p className="section-subtitle text-center border-b mb-1">
+                        DESGLOSE POR EQUIPO ({multiAllocations.length})
+                    </p>
+                    {multiAllocations.map((alloc) => (
+                        <div key={alloc.repairJobId} className="text-[7pt] border-b border-dotted py-0.5">
+                            <div className="flex-row-between bold-header">
+                                <span>{alloc.repairJobId}</span>
+                                <span>+${formatCurrency(alloc.amountApplied, 'USD')}</span>
+                            </div>
+                            <div className="flex-row-between">
+                                <span className="truncate pr-1">{alloc.deviceLabel || 'Equipo'}</span>
+                                <span>
+                                    {alloc.remainingAfter <= 0.009
+                                        ? 'PAGADO'
+                                        : `Resta $${formatCurrency(alloc.remainingAfter, 'USD')}`}
+                                </span>
+                            </div>
+                        </div>
+                    ))}
+                    <div className="flex-row-between bold-header text-[8pt] mt-1">
+                        <span>SALDO TOTAL RESTANTE:</span>
+                        <span>
+                            ${formatCurrency(
+                                multiAllocations.reduce((sum, a) => sum + Math.max(0, a.remainingAfter), 0),
+                                'USD'
+                            )}
+                        </span>
                     </div>
                 </div>
             )}

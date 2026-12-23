@@ -1,7 +1,7 @@
 "use client";
 
 import { cleanObject } from "@/lib/json-guard";
-import type { CartItem, Payment, Product, Sale, RepairJob, ReservedPart } from "@/lib/types";
+import type { CartItem, Payment, Product, Sale, RepairJob, ReservedPart, RepairPaymentAllocation } from "@/lib/types";
 import { Button } from "../ui/button";
 import { Trash2, TicketPercent, Gift, ParkingSquare, UserPlus, UserX, UserCheck, User, Search, BadgePercent, Tag, ShoppingCart, ArrowRight, ArrowLeft, ShieldAlert, Plus, Minus } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -38,6 +38,11 @@ import { useDashboardStore } from "@/contexts/dashboard-context";
 import { enqueueOfflineOperation } from "@/lib/offline-sync-manager";
 import { SmoothCollapse } from "@/components/ui/smooth-collapse";
 import { syncPublicRepairTracking } from "@/lib/repair-tracking";
+import {
+  computeCascadeRepairAllocations,
+  validateRepairAllocations,
+  type RepairAllocationCandidate,
+} from "@/lib/repair-payment-allocations";
 
 const SALE_ID_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
@@ -659,11 +664,12 @@ export interface CartDisplayProps {
   onHoldSale?: (name: string, customerName?: string, customerID?: string) => void;
   onCheckoutSuccess?: (sale: Sale, consumedParts?: ReservedPart[]) => void;
   repairJobId?: string | null;
+  repairJobs?: RepairJob[];
   /** En móvil: vuelve a la pestaña de productos. */
   onBrowseProducts?: () => void;
 }
 
-export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDiscount, onRemoveItem, onClearCart, repairJobId, onTogglePromo, onToggleGift, onHoldSale, onCheckoutSuccess, onBrowseProducts }: CartDisplayProps) {
+export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDiscount, onRemoveItem, onClearCart, repairJobId, repairJobs = [], onTogglePromo, onToggleGift, onHoldSale, onCheckoutSuccess, onBrowseProducts }: CartDisplayProps) {
   const { firestore, user } = useFirebase();
   const { toast } = useToast();
   const { format: formatCurrency, getFinalPrice, getSymbol, convert, bcvRate, parallelRate } = useCurrency();
@@ -683,35 +689,56 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isCustomerPromptOpen, setIsCustomerPromptOpen] = useState(false);
 
+  const singleRepairId = repairJobs.length <= 1 ? (repairJobs[0]?.id || repairJobId || null) : null;
   const repairJobRef = useMemoFirebase(() => 
-    (repairJobId && firestore && user) ? doc(firestore, 'users', user.uid, 'repair_jobs', repairJobId) : null,
-    [repairJobId, firestore, user?.uid]
+    (singleRepairId && firestore && user) ? doc(firestore, 'users', user.uid, 'repair_jobs', singleRepairId) : null,
+    [singleRepairId, firestore, user?.uid]
   );
-  const { data: activeRepairJob } = useDoc<RepairJob>(repairJobRef);
+  const { data: liveSingleRepairJob } = useDoc<RepairJob>(repairJobRef);
 
+  const activeRepairJobsMap = useMemo(() => {
+    const map = new Map<string, RepairJob>();
+    for (const job of repairJobs) {
+      if (job?.id) map.set(job.id, job);
+    }
+    if (liveSingleRepairJob?.id) {
+      map.set(liveSingleRepairJob.id, liveSingleRepairJob);
+    }
+    return map;
+  }, [repairJobs, liveSingleRepairJob]);
+
+  const activeRepairJob = useMemo(() => {
+    if (liveSingleRepairJob) return liveSingleRepairJob;
+    if (repairJobs.length > 0) return repairJobs[0];
+    return null;
+  }, [liveSingleRepairJob, repairJobs]);
+
+  const getRepairDiscount = (job: RepairJob, isPromoItem: boolean | undefined, catalog: Product[]) => {
+    if (!isPromoItem || !job.reservedParts || job.reservedParts.length === 0) return 0;
+    let totalAdditionalDiscount = 0;
+    job.reservedParts.forEach(part => {
+      if (!part.isPromo) {
+        const product = catalog.find(p => p.id === part.productId);
+        if (product && product.promoPrice && product.promoPrice > 0) {
+          const retailPriceOfPart = getFinalPrice(product);
+          const diff = Math.max(0, retailPriceOfPart - product.promoPrice);
+          totalAdditionalDiscount += diff * part.quantity;
+        }
+      }
+    });
+    return totalAdditionalDiscount;
+  };
 
   const getPrice = (item: CartItem, catalog: Product[] = allProducts) => {
     if (item.isGift || item.isWarranty) return 0;
     
     let base = 0;
     if (item.isRepair) {
-        if (!activeRepairJob) return 0;
-        base = Math.max(0, activeRepairJob.estimatedCost - (activeRepairJob.amountPaid || 0));
-        
-        if (item.isPromo && activeRepairJob.reservedParts && activeRepairJob.reservedParts.length > 0) {
-            let totalAdditionalDiscount = 0;
-            activeRepairJob.reservedParts.forEach(part => {
-                if (!part.isPromo) {
-                    const product = catalog.find(p => p.id === part.productId);
-                    if (product && product.promoPrice && product.promoPrice > 0) {
-                        const retailPriceOfPart = getFinalPrice(product);
-                        const diff = Math.max(0, retailPriceOfPart - product.promoPrice);
-                        totalAdditionalDiscount += diff * part.quantity;
-                    }
-                }
-            });
-            base = Math.max(0, base - totalAdditionalDiscount);
-        }
+        const job = activeRepairJobsMap.get(item.productId) || (activeRepairJob?.id === item.productId ? activeRepairJob : undefined);
+        if (!job) return 0;
+        base = Math.max(0, Number(job.estimatedCost || 0) - Number(job.amountPaid || 0));
+        const additionalDiscount = getRepairDiscount(job, item.isPromo, catalog);
+        base = Math.max(0, base - additionalDiscount);
     } else if (item.isCustom) {
         base = item.customPrice || 0;
     } else {
@@ -731,11 +758,33 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
   };
   
   const total = cart.reduce((acc, item) => acc + getPrice(item) * item.quantity, 0);
+  const nonRepairTotal = cart
+    .filter((item) => !item.isRepair)
+    .reduce((acc, item) => acc + getPrice(item) * item.quantity, 0);
+
+  const repairEntries: RepairAllocationCandidate[] = useMemo(() => {
+    return cart
+      .filter((item) => item.isRepair)
+      .map((item) => {
+        const job = activeRepairJobsMap.get(item.productId) || (activeRepairJob?.id === item.productId ? activeRepairJob : undefined);
+        const device = job ? [job.deviceMake, job.deviceModel].filter(Boolean).join(" ").trim() : "";
+        return {
+          repairJobId: item.productId,
+          label: device ? `${device} · ${item.productId}` : item.name,
+          remaining: Number(getPrice(item).toFixed(2)),
+        };
+      });
+  }, [cart, activeRepairJobsMap, activeRepairJob, allProducts]);
 
   const hasPromo = cart.some(i => i.isPromo);
   const cartCount = cart.reduce((acc, item) => acc + (item.quantity || 0), 0);
 
-  const handleCheckout = async (payments: Payment[], changeGiven: Payment[], totalChangeInUSD: number): Promise<Sale | null> => {
+  const handleCheckout = async (
+    payments: Payment[],
+    changeGiven: Payment[],
+    totalChangeInUSD: number,
+    customRepairAllocations?: Record<string, number>,
+  ): Promise<Sale | null> => {
       if (!firestore || !user) return null;
 
       if (isSupervisorMode) {
@@ -771,7 +820,22 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
           };
       });
 
-      const hasRepairInCart = cartWithPrices.some(i => i.isRepair);
+      const repairCartItems = cartWithPrices.filter(i => i.isRepair);
+      const hasRepairInCart = repairCartItems.length > 0;
+
+      // Bloquear mezcla de tasas (isPromo vs BCV) en cobro múltiple de reparaciones
+      if (repairCartItems.length > 1) {
+          const anyPromo = repairCartItems.some(i => Boolean(i.isPromo));
+          const anyNormal = repairCartItems.some(i => !i.isPromo);
+          if (anyPromo && anyNormal) {
+              toast({
+                  variant: "destructive",
+                  title: "Tasas distintas en el carrito",
+                  description: "No se pueden cobrar juntas reparaciones en oferta (reposición) con reparaciones a tasa BCV.",
+              });
+              return null;
+          }
+      }
 
       const totalPaidInUSD = payments.reduce((acc, p) => {
           return acc + (p.method === 'Efectivo USD' || p.method === 'USDT / Crypto' ? p.amount : convert(p.amount, 'Bs', 'USD', true));
@@ -786,33 +850,133 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
       const realIncomeUSD = actualNetPaidInUSD;
 
       try {
-        const partsToNotify = activeRepairJob?.reservedParts || [];
-        let repairUpdateForCache: any = null;
-        let repairPartsCost = 0;
+        const otherItemsTotal = cartWithPrices
+            .filter(i => !i.isRepair)
+            .reduce((sum, i) => sum + (i.price * i.quantity), 0);
+
+        if (hasRepairInCart && otherItemsTotal > 0.009 && settledPaidInUSD < otherItemsTotal - 0.01) {
+            throw new Error(`El pago debe cubrir al menos los productos de tienda ($${otherItemsTotal.toFixed(2)}).`);
+        }
+
+        const paidPoolForRepairs = Math.max(0, settledPaidInUSD - otherItemsTotal);
+
+        // Resolver distribución exacta por reparación (cascada o distribución manual editada en CheckoutDialog)
+        const allocationCandidates: RepairAllocationCandidate[] = repairCartItems.map((item) => ({
+            repairJobId: item.productId,
+            label: item.name,
+            remaining: Number(item.price.toFixed(2)),
+        }));
+
+        let resolvedAllocationsMap: Record<string, number> = {};
+        if (allocationCandidates.length === 1) {
+            resolvedAllocationsMap[allocationCandidates[0].repairJobId] = Number(paidPoolForRepairs.toFixed(2));
+        } else if (allocationCandidates.length > 1) {
+            const candidateMap = customRepairAllocations
+                ? customRepairAllocations
+                : computeCascadeRepairAllocations(allocationCandidates, paidPoolForRepairs);
+            const validation = validateRepairAllocations(allocationCandidates, candidateMap, paidPoolForRepairs);
+            if (!validation.valid) {
+                throw new Error(validation.error || "La distribución del abono entre equipos no cuadra.");
+            }
+            resolvedAllocationsMap = candidateMap;
+        }
+
+        const partsToNotify: ReservedPart[] = [];
+        const repairUpdatesList: Array<{
+            repairJobId: string;
+            sourceJob: RepairJob;
+            data: any;
+            previousAmountPaid: number;
+            partsCost: number;
+        }> = [];
+        const repairAllocationsList: RepairPaymentAllocation[] = [];
+        const repairPartsCostByJobId = new Map<string, number>();
         let totalCostUSD = 0;
         const stockDeductions = new Map<string, { stock: number, reserved: number, salesCount: number }>();
 
-        // 1. Validar y acumular costos de repuestos de reparación si aplica
-        if (activeRepairJob && hasRepairInCart) {
-            if (activeRepairJob.reservedParts) {
-                for (const part of activeRepairJob.reservedParts) {
+        // 1. Procesar cada reparación que realmente recibió pago (> $0.001)
+        const trackingFlowEnabled = profile?.showRepairQr !== false;
+        for (const repairItem of repairCartItems) {
+            const job = activeRepairJobsMap.get(repairItem.productId) || (activeRepairJob?.id === repairItem.productId ? activeRepairJob : undefined);
+            if (!job || !job.id) continue;
+
+            const appliedToJob = Number((resolvedAllocationsMap[job.id] ?? 0).toFixed(2));
+            if (appliedToJob <= 0.001) {
+                // Equipo con $0 asignado en abono parcial: NO se toca ni se consumen sus repuestos.
+                continue;
+            }
+
+            let jobPartsCost = 0;
+            const jobReservedParts = Array.isArray(job.reservedParts) ? job.reservedParts : [];
+            const consumedInThisSale: ReservedPart[] = [];
+            if (jobReservedParts.length > 0) {
+                for (const part of jobReservedParts) {
                     const partCost = (part.costPrice * part.quantity);
-                    repairPartsCost += partCost;
+                    jobPartsCost += partCost;
                     totalCostUSD += partCost;
+                    consumedInThisSale.push(part);
+                    partsToNotify.push(part);
                     if (part.isManual) continue;
                     const current = stockDeductions.get(part.productId) || { stock: 0, reserved: 0, salesCount: 0 };
-                    stockDeductions.set(part.productId, { 
-                        stock: current.stock + part.quantity, 
+                    stockDeductions.set(part.productId, {
+                        stock: current.stock + part.quantity,
                         reserved: current.reserved + part.quantity,
-                        salesCount: current.salesCount + part.quantity
+                        salesCount: current.salesCount + part.quantity,
                     });
                 }
             }
-            if (repairPartsCost === 0 && activeRepairJob.consumedParts && activeRepairJob.consumedParts.length > 0 && !activeRepairJob.partsConsumed) {
-                for (const part of activeRepairJob.consumedParts) {
-                    repairPartsCost += (part.costPrice * part.quantity);
+            if (jobPartsCost === 0 && job.consumedParts && job.consumedParts.length > 0 && !job.partsConsumed) {
+                for (const part of job.consumedParts) {
+                    jobPartsCost += (part.costPrice * part.quantity);
                 }
             }
+            repairPartsCostByJobId.set(job.id, jobPartsCost);
+
+            const additionalDiscountToApply = getRepairDiscount(job, repairItem.isPromo, catalog);
+            const previousAmountPaid = Number(job.amountPaid || 0);
+            const newEstimatedCost = Number(Math.max(0, Number(job.estimatedCost || 0) - additionalDiscountToApply).toFixed(2));
+            const newPaidTotal = Number((previousAmountPaid + appliedToJob).toFixed(2));
+            const isFullyPaid = newPaidTotal >= (newEstimatedCost - 0.01);
+            const remainingAfter = Number(Math.max(0, newEstimatedCost - newPaidTotal).toFixed(2));
+            const nextRepairStatus =
+                !trackingFlowEnabled &&
+                isFullyPaid &&
+                job.status !== 'Listo' &&
+                job.status !== 'Completado' &&
+                job.status !== 'Garantía'
+                    ? 'Pagado'
+                    : job.status;
+
+            const updatePayload = {
+                estimatedCost: newEstimatedCost,
+                amountPaid: newPaidTotal,
+                isPaid: isFullyPaid,
+                status: nextRepairStatus,
+                partsConsumed: true,
+                consumedParts: [...(job.consumedParts || []), ...jobReservedParts],
+                reservedParts: [],
+            };
+
+            repairUpdatesList.push({
+                repairJobId: job.id,
+                sourceJob: job,
+                data: updatePayload,
+                previousAmountPaid,
+                partsCost: jobPartsCost,
+            });
+
+            repairAllocationsList.push(cleanObject({
+                repairJobId: job.id,
+                deviceLabel: [job.deviceMake, job.deviceModel].filter(Boolean).join(" ").trim() || "Equipo",
+                amountApplied: appliedToJob,
+                ...(additionalDiscountToApply > 0.001 ? { discountApplied: Number(additionalDiscountToApply.toFixed(2)) } : {}),
+                previousAmountPaid,
+                newAmountPaid: newPaidTotal,
+                estimatedCostAfter: newEstimatedCost,
+                remainingAfter,
+                partsConsumedInSale: consumedInThisSale.length > 0,
+                ...(consumedInThisSale.length > 0 ? { consumedParts: consumedInThisSale } : {}),
+            }) as RepairPaymentAllocation);
         }
 
         // 2. Procesar productos regulares desde memoria RAM (allProducts)
@@ -843,72 +1007,38 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
 
         const profitUSD = realIncomeUSD - totalCostUSD;
 
-        // 4. Congelación precisa de costo unitario por artículo
-        const itemsWithPreciseCost = cartWithPrices.map(item => {
-            if (item.isRepair) {
+        // 4. Congelación precisa de costo unitario por artículo (omitimos reparaciones con $0 aplicado)
+        const paidRepairIdsSet = new Set(repairAllocationsList.map(a => a.repairJobId));
+        const itemsWithPreciseCost = cartWithPrices
+            .filter(item => !item.isRepair || paidRepairIdsSet.has(item.productId))
+            .map(item => {
+                if (item.isRepair) {
+                    const alloc = repairAllocationsList.find(a => a.repairJobId === item.productId);
+                    const jobPartsCost = repairPartsCostByJobId.get(item.productId) || 0;
+                    return {
+                        ...item,
+                        price: alloc ? alloc.amountApplied : item.price,
+                        costPrice: Number((jobPartsCost / (item.quantity || 1)).toFixed(2)),
+                    };
+                }
+                if (item.isCustom) {
+                    return {
+                        ...item,
+                        costPrice: Number((item.customCostPrice || 0).toFixed(2))
+                    };
+                }
+                const product = catalog.find(p => p.id === item.productId);
+                const unitCost = item.costPrice ?? product?.costPrice ?? 0;
                 return {
                     ...item,
-                    costPrice: Number((repairPartsCost / (item.quantity || 1)).toFixed(2))
+                    costPrice: Number(unitCost.toFixed(2))
                 };
-            }
-            if (item.isCustom) {
-                return {
-                    ...item,
-                    costPrice: Number((item.customCostPrice || 0).toFixed(2))
-                };
-            }
-            const product = catalog.find(p => p.id === item.productId);
-            const unitCost = item.costPrice ?? product?.costPrice ?? 0;
-            return {
-                ...item,
-                costPrice: Number(unitCost.toFixed(2))
-            };
-        });
+            });
 
-        // 5. Preparar actualización de reparación si aplica
-        if (repairJobId && activeRepairJob && hasRepairInCart) {
-            const otherItemsTotal = cartWithPrices
-                .filter(i => !i.isRepair)
-                .reduce((sum, i) => sum + (i.price * i.quantity), 0);
-            
-            const paidToRepair = Math.max(0, settledPaidInUSD - otherItemsTotal);
-            
-            let additionalDiscountToApply = 0;
-            const repairItem = cartWithPrices.find(i => i.isRepair);
-            if (repairItem?.isPromo && activeRepairJob.reservedParts) {
-                activeRepairJob.reservedParts.forEach(part => {
-                    if (!part.isPromo) {
-                        const product = catalog.find(p => p.id === part.productId);
-                        if (product && product.promoPrice && product.promoPrice > 0) {
-                            additionalDiscountToApply += (getFinalPrice(product) - product.promoPrice) * part.quantity;
-                        }
-                    }
-                });
-            }
-
-            const newEstimatedCost = activeRepairJob.estimatedCost - additionalDiscountToApply;
-            const newPaidTotal = (activeRepairJob.amountPaid || 0) + paidToRepair;
-            const isFullyPaid = newPaidTotal >= (newEstimatedCost - 0.01);
-            const trackingFlowEnabled = profile?.showRepairQr !== false;
-            const nextRepairStatus =
-                !trackingFlowEnabled &&
-                isFullyPaid &&
-                activeRepairJob.status !== 'Listo' &&
-                activeRepairJob.status !== 'Completado' &&
-                activeRepairJob.status !== 'Garantía'
-                    ? 'Pagado'
-                    : activeRepairJob.status;
-
-            repairUpdateForCache = { 
-                estimatedCost: Number(newEstimatedCost.toFixed(2)),
-                amountPaid: Number(newPaidTotal.toFixed(2)), 
-                isPaid: isFullyPaid,
-                status: nextRepairStatus,
-                partsConsumed: true,
-                consumedParts: [...(activeRepairJob.consumedParts || []), ...(activeRepairJob.reservedParts || [])],
-                reservedParts: []
-            };
-        }
+        const primaryRepairJob = repairUpdatesList[0]?.sourceJob || activeRepairJob;
+        const resolvedCustomerName = customerName.trim() || primaryRepairJob?.customerName || null;
+        const resolvedCustomerID = customerID.trim() || primaryRepairJob?.customerID || null;
+        const paidRepairIds = repairAllocationsList.map(a => a.repairJobId);
 
         const cashierId = activeOperator?.id || OWNER_OPERATOR_ID;
         const cashierName = activeOperator?.name || profile?.accountName || 'Dueño';
@@ -919,8 +1049,8 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
         const saleData = cleanObject({
             id: saleId,
             items: itemsWithPreciseCost,
-            customerName: customerName || null,
-            customerID: customerID || null,
+            customerName: resolvedCustomerName,
+            customerID: resolvedCustomerID,
             subtotal: total, 
             discount: 0, 
             totalAmount: total,
@@ -929,7 +1059,9 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
             transactionDate: new Date().toISOString(),
             payments, 
             status: 'completed',
-            repairJobId: (repairJobId && hasRepairInCart) ? repairJobId : null,
+            repairJobId: paidRepairIds[0] || null,
+            ...(paidRepairIds.length > 0 ? { repairJobIds: paidRepairIds } : {}),
+            ...(repairAllocationsList.length > 0 ? { repairAllocations: repairAllocationsList } : {}),
             ...(changeGiven.length > 0 && { changeGiven, totalChangeInUSD }),
             actualPaidAmount: actualNetPaidInUSD,
             bcvRateAtTime: bcvRate,
@@ -949,8 +1081,8 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
         const resultSale = { 
             id: saleId, 
             items: itemsWithPreciseCost, 
-            customerName: customerName || undefined,
-            customerID: customerID || undefined,
+            customerName: resolvedCustomerName || undefined,
+            customerID: resolvedCustomerID || undefined,
             subtotal: total, 
             discount: 0, 
             totalAmount: total, 
@@ -963,13 +1095,20 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
             // Sin esto, los agregados de Reportes calculaban la ganancia con el
             // precio de lista (totalAmount) en vez de con lo realmente cobrado.
             actualPaidAmount: actualNetPaidInUSD,
-            repairJobId: (repairJobId && hasRepairInCart) ? repairJobId : null,
+            repairJobId: paidRepairIds[0] || null,
+            repairJobIds: paidRepairIds.length > 0 ? paidRepairIds : undefined,
+            repairAllocations: repairAllocationsList.length > 0 ? repairAllocationsList : undefined,
             bcvRateAtTime: bcvRate,
             parallelRateAtTime: parallelRate,
             cashierId,
             cashierName,
             registerName,
         } as Sale;
+
+        const offlineRepairUpdates = repairUpdatesList.map((ru) => ({
+            repairJobId: ru.repairJobId,
+            data: ru.data,
+        }));
 
         const applyOptimisticCacheUpdates = () => {
             for (const ded of stockDeductionsList) {
@@ -991,10 +1130,10 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
                 }
             }
 
-            if (repairJobId && repairUpdateForCache) {
-                updateCachedItem(repairJobId, repairUpdateForCache);
+            for (const ru of repairUpdatesList) {
+                updateCachedItem(ru.repairJobId, ru.data);
                 // La lista paginada de Reparaciones debe reflejar el pago sin recargar.
-                queryCache.patchItem(user.uid, 'repair_jobs', repairJobId, repairUpdateForCache);
+                queryCache.patchItem(user.uid, 'repair_jobs', ru.repairJobId, ru.data);
             }
 
             addItemToCache('sale_transactions', resultSale);
@@ -1005,7 +1144,7 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
 
         // 7 y 8. DESPACHO:
         // - En Multi-Caja (`maxRegisters > 1`): exige internet y usa `runTransaction` atómico
-        //   para verificar stock real en el servidor y evitar doble venta entre cajas.
+        //   para verificar stock real y saldo vivo de TODAS las reparaciones en el servidor.
         // - En Plan 1 Caja: mantiene `writeBatch` optimista (0 lecturas) + cola offline.
         const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
 
@@ -1016,12 +1155,9 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
 
             const saleRef = doc(firestore, 'users', user.uid, 'sale_transactions', saleId);
             const statsRef = doc(firestore, 'users', user.uid, 'system', 'estadisticas_actuales');
-            const jobRef = (repairJobId && repairUpdateForCache)
-                ? doc(firestore, 'users', user.uid, 'repair_jobs', repairJobId)
-                : null;
 
             await runTransaction(firestore, async (tx) => {
-                // Fase de lectura atómica: solo productos en este carrito (1 lectura por producto)
+                // Fase de lectura atómica: productos + todas las reparaciones a cobrar
                 const verifiedProducts: { ref: ReturnType<typeof doc>; ded: typeof stockDeductionsList[number] }[] = [];
                 for (const ded of stockDeductionsList) {
                     const pRef = doc(firestore, 'users', user.uid, 'products', ded.productId);
@@ -1035,7 +1171,6 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
                     const availableForSale = serverStock - Math.max(0, serverReserved - ded.reserved);
 
                     if (serverStock < ded.stock || availableForSale < ded.stock) {
-                        // Sincronizar de inmediato la caché local con el stock real del servidor
                         updateCachedItem(ded.productId, {
                             stockLevel: serverStock,
                             reservedStock: serverReserved,
@@ -1051,11 +1186,21 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
                     verifiedProducts.push({ ref: pRef, ded });
                 }
 
-                if (jobRef) {
+                const verifiedRepairs: { ref: ReturnType<typeof doc>; data: any }[] = [];
+                for (const ru of repairUpdatesList) {
+                    const jobRef = doc(firestore, 'users', user.uid, 'repair_jobs', ru.repairJobId);
                     const jobSnap = await tx.get(jobRef);
-                    if (jobSnap.exists() && jobSnap.data()?.isPaid === true) {
-                        throw new Error("Esta reparación ya fue cobrada en otra caja.");
+                    if (!jobSnap.exists()) {
+                        throw new Error(`La orden ${ru.repairJobId} ya no existe en el servidor.`);
                     }
+                    const liveJob = jobSnap.data() as RepairJob;
+                    if (liveJob.isPaid === true) {
+                        throw new Error(`La reparación ${ru.repairJobId} ya fue cobrada en otra caja.`);
+                    }
+                    if (Math.abs(Number(liveJob.amountPaid || 0) - ru.previousAmountPaid) > 0.01) {
+                        throw new Error(`El saldo de la orden ${ru.repairJobId} cambió en otra caja. Actualiza e intenta de nuevo.`);
+                    }
+                    verifiedRepairs.push({ ref: jobRef, data: ru.data });
                 }
 
                 // Fase de escritura atómica
@@ -1084,8 +1229,8 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
                     console.warn('[POS] No se pudieron preparar los agregados:', statsError);
                 }
 
-                if (jobRef && repairUpdateForCache) {
-                    tx.update(jobRef, repairUpdateForCache);
+                for (const { ref, data } of verifiedRepairs) {
+                    tx.update(ref, data);
                 }
             });
 
@@ -1127,9 +1272,9 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
                         console.warn('[POS] No se pudieron preparar los agregados:', statsError);
                     }
 
-                    if (repairJobId && repairUpdateForCache) {
-                        const jobRef = doc(firestore, 'users', user.uid, 'repair_jobs', repairJobId);
-                        batch.update(jobRef, repairUpdateForCache);
+                    for (const ru of repairUpdatesList) {
+                        const jobRef = doc(firestore, 'users', user.uid, 'repair_jobs', ru.repairJobId);
+                        batch.update(jobRef, ru.data);
                     }
 
                     await batch.commit();
@@ -1143,7 +1288,8 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
                             saleId,
                             saleData,
                             stockDeductions: stockDeductionsList,
-                            repairUpdate: (repairJobId && repairUpdateForCache) ? { repairJobId, data: repairUpdateForCache } : null,
+                            repairUpdate: offlineRepairUpdates[0] || null,
+                            repairUpdates: offlineRepairUpdates,
                             statsUpdate: { incomeUSD: realIncomeUSD, profitUSD }
                         }
                     });
@@ -1160,7 +1306,8 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
                         saleId,
                         saleData,
                         stockDeductions: stockDeductionsList,
-                        repairUpdate: (repairJobId && repairUpdateForCache) ? { repairJobId, data: repairUpdateForCache } : null,
+                        repairUpdate: offlineRepairUpdates[0] || null,
+                        repairUpdates: offlineRepairUpdates,
                         statsUpdate: { incomeUSD: realIncomeUSD, profitUSD }
                     }
                 });
@@ -1171,18 +1318,24 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
             }
         }
 
-        if (repairJobId && repairUpdateForCache && activeRepairJob && firestore && user) {
-            const syncResult = await syncPublicRepairTracking({
-                firestore,
-                ownerUid: user.uid,
-                profile,
-                repairJob: {
-                    ...activeRepairJob,
-                    ...repairUpdateForCache,
-                } as RepairJob,
-            });
-            if (!syncResult.ok) {
-                console.warn("[POS] Seguimiento público pendiente:", syncResult);
+        if (repairUpdatesList.length > 0 && firestore && user) {
+            const syncResults = await Promise.all(
+                repairUpdatesList.map((ru) =>
+                    syncPublicRepairTracking({
+                        firestore,
+                        ownerUid: user.uid,
+                        profile,
+                        repairJob: {
+                            ...ru.sourceJob,
+                            ...ru.data,
+                        } as RepairJob,
+                        bcvRate,
+                        parallelRate,
+                    })
+                )
+            );
+            if (syncResults.some((r) => !r.ok)) {
+                console.warn("[POS] Seguimiento público pendiente en una o más órdenes:", syncResults);
                 toast({
                     title: "Seguimiento pendiente",
                     description: "El pago se guardó, pero la ficha pública se actualizará al reconectar.",
@@ -1503,7 +1656,7 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
             onClick={() => {
                 if (cart.length === 0 || isSupervisorMode) return;
                 const hasAssignedCustomer = Boolean(customerName.trim() || customerID.trim());
-                const isRepairWithCustomer = Boolean(repairJobId && cart.some(i => i.isRepair) && activeRepairJob?.customerName);
+                const isRepairWithCustomer = Boolean(cart.some(i => i.isRepair) && activeRepairJob?.customerName);
                 if (hasAssignedCustomer || isRepairWithCustomer) {
                     setIsCheckoutOpen(true);
                 } else {
@@ -1542,10 +1695,12 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
             total={total} 
             onCheckout={handleCheckout} 
             onClearCart={handleClearCart} 
-            isRepairSale={!!repairJobId && cart.some(i => i.isRepair)} 
-            repairData={activeRepairJob}
-            customerName={customerName}
-            customerID={customerID}
+            isRepairSale={cart.some(i => i.isRepair)} 
+            repairData={repairEntries.length === 1 ? activeRepairJob : null}
+            repairEntries={repairEntries}
+            nonRepairTotal={nonRepairTotal}
+            customerName={customerName || activeRepairJob?.customerName || ""}
+            customerID={customerID || activeRepairJob?.customerID || ""}
         />
         
         <div className="grid grid-cols-2 gap-2">

@@ -285,8 +285,9 @@ export function DateRangeReport({
                 } else {
                     // Caso B: Venta antigua o sin costo - Rescate desde Memoria Global (RAM)
                     if (item.isRepair) {
-                        key = `repair-${s.repairJobId || item.productId}`;
-                        const repair = repairJobs.find(rj => rj.id === (s.repairJobId || item.productId));
+                        const repairFolio = item.productId || s.repairJobId;
+                        key = `repair-${repairFolio}`;
+                        const repair = repairJobs.find(rj => rj.id === repairFolio);
                         if (repair) {
                             const totalJobPartsCost = [...(repair.reservedParts || []), ...(repair.consumedParts || [])]
                                 .reduce((sum, p) => sum + (p.costPrice * p.quantity), 0);

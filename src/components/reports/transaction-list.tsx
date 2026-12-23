@@ -87,10 +87,26 @@ function parseRepairFolio(term: string): string | null {
     return `R-${digits.slice(0, 6)}-${digits.slice(6)}`;
 }
 
-function getSaleRepairFolio(sale: Sale): string | null {
-    if (sale.repairJobId) return sale.repairJobId;
-    const repairItem = sale.items?.find((item) => item.isRepair && item.productId);
-    return repairItem?.productId || null;
+function getSaleRepairFolios(sale: Sale): string[] {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    const push = (id?: string | null) => {
+        if (id && !seen.has(id)) {
+            seen.add(id);
+            list.push(id);
+        }
+    };
+    if (Array.isArray(sale.repairJobIds)) {
+        sale.repairJobIds.forEach(push);
+    }
+    if (Array.isArray(sale.repairAllocations)) {
+        sale.repairAllocations.forEach((a) => push(a.repairJobId));
+    }
+    push(sale.repairJobId);
+    sale.items?.forEach((item) => {
+        if (item.isRepair && item.productId) push(item.productId);
+    });
+    return list;
 }
 
 const REFUND_ID_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -131,8 +147,11 @@ const RefundButton = ({ sale }: { sale: Sale }) => {
             damagedStock: number;
             reservedStock: number;
         }> = [];
-        let refundedRepairId: string | null = null;
-        let refundedRepairSnapshot: RepairJob | null = null;
+        const refundedRepairs: Array<{
+            id: string;
+            patch: Partial<RepairJob>;
+            snapshot: RepairJob;
+        }> = [];
         let refundSaleForCache: Sale | null = null;
         setIsProcessing(true);
         try {
@@ -152,19 +171,47 @@ const RefundButton = ({ sale }: { sale: Sale }) => {
                 }
 
                 const liveItems = Array.isArray(liveSale.items) ? liveSale.items : [];
-                const repairJobSnap = liveSale.repairJobId ? await transaction.get(doc(firestore, 'users', user.uid, 'repair_jobs', liveSale.repairJobId)) : null;
-                const repairJobData = repairJobSnap?.exists() ? repairJobSnap.data() as RepairJob : null;
+                const liveAllocations = Array.isArray(liveSale.repairAllocations) && liveSale.repairAllocations.length > 0
+                    ? liveSale.repairAllocations
+                    : null;
+
+                const repairIdsToRead = new Set<string>();
+                if (liveAllocations) {
+                    liveAllocations.forEach((a) => { if (a.repairJobId) repairIdsToRead.add(a.repairJobId); });
+                } else if (liveSale.repairJobId) {
+                    repairIdsToRead.add(liveSale.repairJobId);
+                }
+
+                const repairSnapshots = new Map<string, DocumentSnapshot>();
+                for (const rid of Array.from(repairIdsToRead)) {
+                    const snap = await transaction.get(doc(firestore, 'users', user.uid, 'repair_jobs', rid));
+                    repairSnapshots.set(rid, snap);
+                }
 
                 const productIdsToRead = new Set<string>();
                 for (const item of liveItems) {
                     if (!item.isCustom && !item.isRepair) productIdsToRead.add(item.productId);
                 }
-                if (repairJobData?.reservedParts) {
-                    repairJobData.reservedParts.forEach(p => productIdsToRead.add(p.productId));
+                if (liveAllocations) {
+                    for (const alloc of liveAllocations) {
+                        if (alloc.partsConsumedInSale && Array.isArray(alloc.consumedParts)) {
+                            alloc.consumedParts.forEach((p) => {
+                                if (!p.isManual && p.productId) productIdsToRead.add(p.productId);
+                            });
+                        }
+                    }
+                } else if (liveSale.repairJobId) {
+                    const legacySnap = repairSnapshots.get(liveSale.repairJobId);
+                    const legacyJob = legacySnap?.exists() ? (legacySnap.data() as RepairJob) : null;
+                    if (legacyJob?.reservedParts) {
+                        legacyJob.reservedParts.forEach(p => {
+                            if (!p.isManual && p.productId) productIdsToRead.add(p.productId);
+                        });
+                    }
                 }
 
                 const productSnapshots = new Map<string, DocumentSnapshot>();
-                for(const pid of Array.from(productIdsToRead)) {
+                for (const pid of Array.from(productIdsToRead)) {
                     const snap = await transaction.get(doc(firestore, 'users', user.uid, 'products', pid));
                     productSnapshots.set(pid, snap);
                 }
@@ -195,35 +242,107 @@ const RefundButton = ({ sale }: { sale: Sale }) => {
                     });
                 }
 
-                if (repairJobData?.reservedParts) {
-                    repairJobData.reservedParts.forEach(part => {
-                        totalCostToDeductUSD += part.costPrice * part.quantity;
-                        const existing = productIdsToReturn.get(part.productId) || { quantity: 0, isFromRepair: true };
-                        productIdsToReturn.set(part.productId, { 
-                            quantity: existing.quantity + part.quantity, 
-                            isFromRepair: true 
+                if (liveAllocations) {
+                    for (const alloc of liveAllocations) {
+                        if (alloc.partsConsumedInSale && Array.isArray(alloc.consumedParts)) {
+                            for (const part of alloc.consumedParts) {
+                                totalCostToDeductUSD += (part.costPrice || 0) * (part.quantity || 1);
+                                if (part.isManual || !part.productId) continue;
+                                const existing = productIdsToReturn.get(part.productId) || { quantity: 0, isFromRepair: true };
+                                productIdsToReturn.set(part.productId, {
+                                    quantity: existing.quantity + (part.quantity || 1),
+                                    isFromRepair: true,
+                                });
+                            }
+                        }
+                    }
+                } else if (liveSale.repairJobId) {
+                    const legacySnap = repairSnapshots.get(liveSale.repairJobId);
+                    const legacyJob = legacySnap?.exists() ? (legacySnap.data() as RepairJob) : null;
+                    if (legacyJob?.reservedParts) {
+                        legacyJob.reservedParts.forEach(part => {
+                            totalCostToDeductUSD += part.costPrice * part.quantity;
+                            if (part.isManual || !part.productId) return;
+                            const existing = productIdsToReturn.get(part.productId) || { quantity: 0, isFromRepair: true };
+                            productIdsToReturn.set(part.productId, { 
+                                quantity: existing.quantity + part.quantity, 
+                                isFromRepair: true 
+                            });
                         });
-                    });
+                    }
                 }
 
                 const realRevenueUSD = (liveSale.actualPaidAmount ?? liveSale.totalAmount);
                 const realProfitUSD = realRevenueUSD - totalCostToDeductUSD;
 
-                if (repairJobSnap?.exists() && repairJobData) {
-                    refundedRepairId = repairJobSnap.ref.id;
-                    refundedRepairSnapshot = {
-                        ...repairJobData,
-                        status: 'Pendiente',
-                        isPaid: false,
-                        amountPaid: 0,
-                        partsConsumed: false,
-                    };
-                    transaction.update(repairJobSnap.ref, { 
-                        status: 'Pendiente', 
-                        isPaid: false, 
-                        amountPaid: 0,
-                        partsConsumed: false
-                    });
+                if (liveAllocations) {
+                    // Reembolso quirúrgico: resta únicamente el monto acreditado en ESTA venta
+                    // sin borrar abonos previos de otras fechas.
+                    for (const alloc of liveAllocations) {
+                        const rSnap = repairSnapshots.get(alloc.repairJobId);
+                        if (!rSnap?.exists()) continue;
+                        const liveJob = rSnap.data() as RepairJob;
+                        const livePaid = Number(liveJob.amountPaid || 0);
+                        const newPaid = Number(Math.max(0, livePaid - Number(alloc.amountApplied || 0)).toFixed(2));
+                        const restoredEstimated = Number(
+                            (Number(liveJob.estimatedCost || 0) + Number(alloc.discountApplied || 0)).toFixed(2)
+                        );
+                        const stillFullyPaid = newPaid >= (restoredEstimated - 0.01);
+                        const nextStatus =
+                            !stillFullyPaid && (liveJob.status === 'Pagado' || liveJob.status === 'Completado')
+                                ? 'Pendiente'
+                                : liveJob.status;
+
+                        const patch: Partial<RepairJob> = {
+                            estimatedCost: restoredEstimated,
+                            amountPaid: newPaid,
+                            isPaid: stillFullyPaid,
+                            status: nextStatus,
+                        };
+
+                        if (alloc.partsConsumedInSale && Array.isArray(alloc.consumedParts) && alloc.consumedParts.length > 0) {
+                            const currentConsumed = Array.isArray(liveJob.consumedParts) ? [...liveJob.consumedParts] : [];
+                            const restoredToReserved: typeof currentConsumed = [];
+                            for (const refundedPart of alloc.consumedParts) {
+                                const idx = currentConsumed.findIndex(
+                                    (p) => p.productId === refundedPart.productId && p.quantity === refundedPart.quantity
+                                );
+                                if (idx !== -1) {
+                                    currentConsumed.splice(idx, 1);
+                                }
+                                if (stockAction === 'return') {
+                                    restoredToReserved.push(refundedPart);
+                                }
+                            }
+                            patch.consumedParts = currentConsumed;
+                            patch.reservedParts = [...(liveJob.reservedParts || []), ...restoredToReserved];
+                            patch.partsConsumed = currentConsumed.length > 0;
+                        }
+
+                        transaction.update(rSnap.ref, patch);
+                        refundedRepairs.push({
+                            id: rSnap.ref.id,
+                            patch,
+                            snapshot: { ...liveJob, ...patch, id: rSnap.ref.id },
+                        });
+                    }
+                } else if (liveSale.repairJobId) {
+                    const legacySnap = repairSnapshots.get(liveSale.repairJobId);
+                    const legacyJob = legacySnap?.exists() ? (legacySnap.data() as RepairJob) : null;
+                    if (legacySnap?.exists() && legacyJob) {
+                        const patch: Partial<RepairJob> = {
+                            status: 'Pendiente',
+                            isPaid: false,
+                            amountPaid: 0,
+                            partsConsumed: false,
+                        };
+                        transaction.update(legacySnap.ref, patch);
+                        refundedRepairs.push({
+                            id: legacySnap.ref.id,
+                            patch,
+                            snapshot: { ...legacyJob, ...patch, id: legacySnap.ref.id },
+                        });
+                    }
                 }
 
                 for (const [pid, info] of Array.from(productIdsToReturn.entries())) {
@@ -342,22 +461,16 @@ const RefundButton = ({ sale }: { sale: Sale }) => {
                 queryCache.patchItem(user.uid, 'products', id, stockPatch);
             }
 
-            // La reparación vuelve a Pendiente y sin pago.
-            if (refundedRepairId) {
-                const repairPatch = {
-                    status: 'Pendiente' as const,
-                    isPaid: false,
-                    amountPaid: 0,
-                    partsConsumed: false,
-                };
-                updateCachedItem(refundedRepairId, repairPatch);
-                queryCache.patchItem(user.uid, 'repair_jobs', refundedRepairId, repairPatch);
-                if (refundedRepairSnapshot && firestore && user) {
+            // Reflejar el reembolso de cada reparación afectada en caché y seguimiento público.
+            for (const refunded of refundedRepairs) {
+                updateCachedItem(refunded.id, refunded.patch);
+                queryCache.patchItem(user.uid, 'repair_jobs', refunded.id, refunded.patch);
+                if (firestore && user) {
                     void syncPublicRepairTracking({
                         firestore,
                         ownerUid: user.uid,
                         profile,
-                        repairJob: refundedRepairSnapshot,
+                        repairJob: refunded.snapshot,
                     });
                 }
             }
@@ -478,13 +591,19 @@ export function TransactionList({ sales, isLoading, hasMore, isLoadingMore, onLo
         const timer = window.setTimeout(async () => {
             setIsSearchingRepair(true);
             try {
-                const q = query(
-                    collection(firestore, 'users', user.uid, 'sale_transactions'),
-                    where('repairJobId', '==', folio)
-                );
-                const snap = await getDocs(q);
+                const colRef = collection(firestore, 'users', user.uid, 'sale_transactions');
+                const [legacySnap, multiSnap] = await Promise.all([
+                    getDocs(query(colRef, where('repairJobId', '==', folio))),
+                    getDocs(query(colRef, where('repairJobIds', 'array-contains', folio))),
+                ]);
                 if (cancelled) return;
-                const found = snap.docs.map((d) => ({ ...d.data(), id: d.id } as Sale));
+                const byId = new Map<string, Sale>();
+                for (const d of [...legacySnap.docs, ...multiSnap.docs]) {
+                    if (!byId.has(d.id)) {
+                        byId.set(d.id, { ...d.data(), id: d.id } as Sale);
+                    }
+                }
+                const found = Array.from(byId.values());
                 repairSearchCacheRef.current.set(folio, found);
                 setRemoteRepairSales(found);
             } catch (err) {
@@ -562,9 +681,9 @@ export function TransactionList({ sales, isLoading, hasMore, isLoadingMore, onLo
                 const matchesRef = sale.payments.some(p => p.reference?.toLowerCase().includes(term));
                 const matchesId = sale.id?.toLowerCase().includes(term);
                 const matchesCustomer = sale.customerName?.toLowerCase().includes(term) || sale.customerID?.toLowerCase().includes(term);
-                const repairFolio = getSaleRepairFolio(sale)?.toLowerCase();
-                const matchesRepairId = Boolean(
-                    repairFolio && (repairFolio.includes(term) || (parsedFolio && repairFolio === parsedFolio))
+                const repairFolios = getSaleRepairFolios(sale).map((f) => f.toLowerCase());
+                const matchesRepairId = repairFolios.some(
+                    (f) => f.includes(term) || (parsedFolio && f === parsedFolio)
                 );
                 const matchesItems = sale.items?.some(item =>
                     item.productId?.toLowerCase().includes(term) ||
@@ -659,7 +778,7 @@ export function TransactionList({ sales, isLoading, hasMore, isLoadingMore, onLo
                 ) : (
                     paginatedSales.map((sale) => {
                         const isOpen = expandedSaleId === sale.id;
-                        const repairFolio = getSaleRepairFolio(sale);
+                        const repairFolios = getSaleRepairFolios(sale);
                         return (
                             <div key={sale.id} className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-2xs transition-colors">
                                 <button
@@ -676,12 +795,12 @@ export function TransactionList({ sales, isLoading, hasMore, isLoadingMore, onLo
                                             <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500">
                                                 {sale.id}
                                             </span>
-                                            {repairFolio && (
-                                                <span className="inline-flex items-center gap-1 rounded-md border border-blue-200/80 bg-blue-50/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-blue-700">
+                                            {repairFolios.map((folio) => (
+                                                <span key={folio} className="inline-flex items-center gap-1 rounded-md border border-blue-200/80 bg-blue-50/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-blue-700">
                                                     <Wrench className="h-2.5 w-2.5 shrink-0" />
-                                                    {repairFolio}
+                                                    {folio}
                                                 </span>
-                                            )}
+                                            ))}
                                             {sale.cashierName && (
                                                 <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-px text-[10px] font-medium text-slate-600">
                                                     {sale.cashierName}

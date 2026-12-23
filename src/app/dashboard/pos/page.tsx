@@ -41,6 +41,7 @@ import { fetchDocsByIds } from '@/lib/firestore/fetch-by-ids';
 import { invalidateStatsRange } from '@/lib/firestore/stats-range';
 import { useFeatureFlag } from '@/lib/features';
 import { getEffectivePlanLimits, hasCashierSystemActive, canOperatorPerform } from '@/lib/cashiers';
+import { POS_REPAIR_BATCH_STORAGE_KEY } from '@/lib/repair-payment-allocations';
 import { cn } from '@/lib/utils';
 
 function POSContent() {
@@ -54,7 +55,8 @@ function POSContent() {
     // Confirmación al añadir: píldora flotante con check (se va sola).
     const [addFlash, setAddFlash] = useState<{ key: number; name: string; qty: number } | null>(null);
     const addFlashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const [activeRepairJob, setActiveRepairJob] = useState<RepairJob | null>(null);
+    const [activeRepairJobs, setActiveRepairJobs] = useState<RepairJob[]>([]);
+    const loadedRepairBatchRef = useRef<string>("");
     const { addItemToCache, removeCachedItem, profile, activeOperator, desktopTopBarHost, mobileTopBarHost } = useDashboardStore();
     const cashierMode = hasCashierSystemActive(profile);
     const canViewCosts = !cashierMode || canOperatorPerform(activeOperator, 'canViewCostsAndProfits');
@@ -142,6 +144,8 @@ function POSContent() {
         if (!user || isUserLoading) return;
 
         const repairJobData = searchParams.get('repairJob');
+        const repairBatchFlag = searchParams.get('repairBatch');
+        const repairBatchIdsParam = searchParams.get('ids');
         const restoredSaleId = searchParams.get('restoredSaleId');
         const restoredCartItems = searchParams.get('items');
        
@@ -233,15 +237,77 @@ function POSContent() {
             } catch(e) {
                 toast({ variant: "destructive", title: "Error", description: "No se pudo restaurar la venta." });
             }
+        } else if (repairBatchFlag === '1') {
+            const batchKey = repairBatchIdsParam || 'session';
+            if (loadedRepairBatchRef.current === batchKey) return;
+            loadedRepairBatchRef.current = batchKey;
+
+            const applyBatchJobs = (jobs: RepairJob[]) => {
+                const valid = jobs.filter((j) => Boolean(j?.id));
+                if (valid.length === 0) {
+                    router.push('/dashboard/repairs');
+                    return;
+                }
+                setActiveRepairJobs(valid);
+                setCart(
+                    valid.map((job) => ({
+                        productId: job.id!,
+                        name: `Reparación: ${[job.deviceMake, job.deviceModel].filter(Boolean).join(" ").trim() || "Equipo"} · ${job.id}`,
+                        quantity: 1,
+                        isRepair: true,
+                        isPromo: !!job.isPromo,
+                    }))
+                );
+                setMobilePane('cart');
+            };
+
+            let loadedFromStorage: RepairJob[] | null = null;
+            if (typeof window !== 'undefined') {
+                try {
+                    const raw = window.sessionStorage.getItem(POS_REPAIR_BATCH_STORAGE_KEY);
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        if (Array.isArray(parsed) && parsed.length > 0) {
+                            loadedFromStorage = parsed as RepairJob[];
+                        }
+                        window.sessionStorage.removeItem(POS_REPAIR_BATCH_STORAGE_KEY);
+                    }
+                } catch {
+                    // Fallback a carga por IDs en Firestore.
+                }
+            }
+
+            if (loadedFromStorage && loadedFromStorage.length > 0) {
+                applyBatchJobs(loadedFromStorage);
+                router.replace('/dashboard/pos');
+            } else if (repairBatchIdsParam && firestore && user) {
+                const ids = repairBatchIdsParam
+                    .split(',')
+                    .map((id) => id.trim())
+                    .filter(Boolean);
+                if (ids.length > 0) {
+                    void fetchDocsByIds<RepairJob>(firestore, user.uid, 'repair_jobs', ids)
+                        .then((fetched) => {
+                            const ordered = ids
+                                .map((id) => fetched.find((j) => j.id === id))
+                                .filter((j): j is WithId<RepairJob> => Boolean(j));
+                            applyBatchJobs(ordered);
+                            router.replace('/dashboard/pos');
+                        })
+                        .catch(() => router.push('/dashboard/repairs'));
+                }
+            } else {
+                router.push('/dashboard/repairs');
+            }
         } else if (repairJobData) {
             try {
                 const job: RepairJob = JSON.parse(decodeURIComponent(repairJobData));
-                setActiveRepairJob(job);
+                setActiveRepairJobs([job]);
                 setCart([{ 
                     productId: job.id!, 
                     // El folio va en la línea del carrito: así se identifica la orden
                     // entre varias del mismo cliente y se puede buscar por él.
-                    name: `Reparación: ${job.deviceMake} ${job.deviceModel} · ${job.id}`, 
+                    name: `Reparación: ${[job.deviceMake, job.deviceModel].filter(Boolean).join(" ").trim() || "Equipo"} · ${job.id}`, 
                     quantity: 1, 
                     isRepair: true,
                     isPromo: !!job.isPromo 
@@ -382,6 +448,9 @@ function POSContent() {
             if (isRepair) return !(i.productId === id && i.isRepair);
             return !(i.productId === id && !i.isRepair);
         }));
+        if (isRepair) {
+            setActiveRepairJobs(prev => prev.filter(j => j.id !== id));
+        }
     };
 
     const handleCheckoutSuccess = (sale: Sale, consumedParts?: ReservedPart[]) => {
@@ -424,7 +493,8 @@ function POSContent() {
             return modified ? Array.from(productsMap.values()) : currentProducts;
         });
         
-        setActiveRepairJob(null);
+        setActiveRepairJobs([]);
+        loadedRepairBatchRef.current = "";
         localStorage.removeItem('mm_repair_draft');
     };
 
@@ -570,12 +640,17 @@ function POSContent() {
                         onUpdateQuantity={handleUpdateQuantity}
                         onUpdateDiscount={handleUpdateDiscount}
                         onRemoveItem={handleRemoveItem}
-                        onClearCart={() => setCart([])}
+                        onClearCart={() => {
+                            setCart([]);
+                            setActiveRepairJobs([]);
+                            loadedRepairBatchRef.current = "";
+                        }}
                         onTogglePromo={(id) => setCart(prev => prev.map(i => i.productId === id ? { ...i, isPromo: !i.isPromo } : i))}
                         onToggleGift={(id) => setCart(prev => prev.map(i => i.productId === id ? { ...i, isGift: !i.isGift } : i))}
                         onHoldSale={handleHoldSale}
                         onCheckoutSuccess={handleCheckoutSuccess}
-                        repairJobId={activeRepairJob?.id}
+                        repairJobId={activeRepairJobs[0]?.id}
+                        repairJobs={activeRepairJobs}
                         onBrowseProducts={() => setMobilePane('products')}
                     />
                 </div>

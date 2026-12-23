@@ -38,7 +38,7 @@ import { useServerSearch } from '@/lib/firestore/use-server-search';
 import { queryCache } from '@/lib/firestore/query-cache';
 import { useFeatureFlag } from '@/lib/features';
 import { normalizeText } from '@/lib/search-index';
-import { doc, runTransaction, type DocumentSnapshot, collection, query, orderBy, limit, increment, getDoc, where, getDocs, getDocsFromCache } from "firebase/firestore";
+import { doc, runTransaction, type DocumentSnapshot, collection, query, orderBy, limit, increment, getDoc, where, getDocs, getDocsFromCache, setDoc } from "firebase/firestore";
 import { handlePrintBatchCustomerTicket } from "./repair-ticket";
 import { syncPublicRepairTracking } from "@/lib/repair-tracking";
 import { normalizeWhatsAppPhone, sanitizePhoneInput } from "@/lib/phone";
@@ -375,7 +375,7 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
     },
   });
 
-  const { profile, activeOperator } = useDashboardStore();
+  const { profile, activeOperator, updateCachedItem } = useDashboardStore();
   const uid = user?.uid ?? '';
   const usePaged = useFeatureFlag(profile, 'pagedData');
 
@@ -637,28 +637,88 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
   const handleRemovePart = (productId: string) => form.setValue('reservedParts', reservedParts.filter(p => p.productId !== productId));
   const handleTogglePartPromo = (productId: string) => form.setValue('reservedParts', reservedParts.map(p => p.productId === productId ? { ...p, isPromo: !p.isPromo } : p));
 
-  const finishOrAddAnother = async (savedJob: RepairJob, values: z.infer<typeof formSchema>, isOfflineMode: boolean) => {
+  const linkBatchJobs = async (jobs: RepairJob[], isOfflineMode: boolean): Promise<RepairJob[]> => {
+    if (jobs.length < 2) return jobs;
+    const batchId =
+      jobs.find((job) => job.batchId)?.batchId ||
+      `L-${format(new Date(), "yyMMdd")}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const batchJobIds = Array.from(
+      new Set(jobs.map((job) => job.id).filter((id): id is string => Boolean(id)))
+    );
+    const linkedJobs = jobs.map((job) => ({ ...job, batchId, batchJobIds }));
+
     if (firestore && user) {
-      const syncResult = await syncPublicRepairTracking({
-        firestore,
-        ownerUid: user.uid,
-        profile,
-        repairJob: savedJob,
-      });
-      if (!syncResult.ok && !isOfflineMode) {
-        console.warn("[repair-form] Seguimiento público pendiente:", syncResult);
-        toast({
-          variant: 'destructive',
-          title: 'Seguimiento no publicado',
-          description: 'La orden se guardó, pero la ficha pública no. Reintenta al imprimir el ticket.',
-        });
+      await Promise.all(
+        linkedJobs.map(async (job) => {
+          if (!job.id) return;
+          const jobRef = doc(firestore, 'users', user.uid, 'repair_jobs', job.id);
+          const patch = { batchId, batchJobIds };
+          if (isOfflineMode) {
+            void setDocumentNonBlocking(jobRef, patch, { merge: true }).catch(() => {});
+          } else {
+            try {
+              await setDoc(jobRef, patch, { merge: true });
+            } catch (err) {
+              console.warn('[repair-form] No se pudo vincular lote en repair_jobs:', err);
+            }
+          }
+          updateCachedItem(job.id, patch);
+          queryCache.patchItem(user.uid, 'repair_jobs', job.id, patch);
+          onSaved?.(job);
+        })
+      );
+
+      if (!isOfflineMode) {
+        await Promise.all(
+          linkedJobs.map((job) =>
+            syncPublicRepairTracking({
+              firestore,
+              ownerUid: user.uid,
+              profile,
+              repairJob: job,
+              bcvRate,
+              parallelRate,
+            })
+          )
+        );
       }
     }
-    onSaved?.(savedJob);
+
+    return linkedJobs;
+  };
+
+  const finishOrAddAnother = async (savedJob: RepairJob, values: z.infer<typeof formSchema>, isOfflineMode: boolean) => {
+    const isMultiDeviceBatch = !repairJob && sessionJobs.length > 0;
+
+    if (!isMultiDeviceBatch) {
+      if (firestore && user) {
+        const syncResult = await syncPublicRepairTracking({
+          firestore,
+          ownerUid: user.uid,
+          profile,
+          repairJob: savedJob,
+          bcvRate,
+          parallelRate,
+        });
+        if (!syncResult.ok && !isOfflineMode) {
+          console.warn("[repair-form] Seguimiento público pendiente:", syncResult);
+          toast({
+            variant: 'destructive',
+            title: 'Seguimiento no publicado',
+            description: 'La orden se guardó, pero la ficha pública no. Reintenta al imprimir el ticket.',
+          });
+        }
+      }
+      onSaved?.(savedJob);
+    }
+
+    const updatedBatch = isMultiDeviceBatch
+      ? await linkBatchJobs([...sessionJobs, savedJob], isOfflineMode)
+      : [...sessionJobs, savedJob];
 
     if (addAnotherRef.current && !repairJob) {
-      const nextCount = sessionJobs.length + 1;
-      setSessionJobs((prev) => [...prev, savedJob]);
+      const nextCount = updatedBatch.length;
+      setSessionJobs(updatedBatch);
       addAnotherRef.current = false;
       form.reset({
         customerName: values.customerName,
@@ -685,7 +745,7 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
       return;
     }
 
-    const batchToPrint = [...sessionJobs, savedJob];
+    const batchToPrint = updatedBatch;
     toast({
       title: isOfflineMode
         ? 'Reparación guardada sin conexión'
@@ -892,6 +952,8 @@ export function RepairFormDialog({ repairJob, children, isOpen, onOpenChange, on
                 isPromo: effectiveIsPromo,
                 cashierId: repairJob?.cashierId || activeOperator?.id || 'owner',
                 cashierName: repairJob?.cashierName || activeOperator?.name || profile?.accountName || 'Administrador',
+                ...(repairJob?.batchId ? { batchId: repairJob.batchId } : {}),
+                ...(repairJob?.batchJobIds ? { batchJobIds: repairJob.batchJobIds } : {}),
                 ...completionData
             });
             transaction.set(jobRef, finalData, { merge: true });

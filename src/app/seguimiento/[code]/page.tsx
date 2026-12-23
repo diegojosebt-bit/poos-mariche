@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { format, parseISO } from "date-fns";
@@ -97,6 +97,176 @@ function formatTrackingDate(value: string): string {
   }
 }
 
+function getActiveStep(status: RepairStatus): number {
+  if (status === "Pendiente") return 0;
+  if (status === "En reparación" || status === "Pagado" || status === "Garantía") return 1;
+  if (status === "Listo") return 2;
+  return 3;
+}
+
+function DeviceTrackingCard({
+  item,
+  index,
+  isBatch,
+}: {
+  item: PublicRepairTracking;
+  index: number;
+  isBatch: boolean;
+}) {
+  const statusMeta = STATUS_META[item.status];
+  const activeStep = getActiveStep(item.status);
+  const paidInFull = item.balanceDue <= 0.009;
+  const isReady = item.status === "Listo";
+
+  return (
+    <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+            {isBatch ? `Equipo #${index + 1}` : "Orden de reparación"}
+          </p>
+          <p className="mt-1 break-all font-mono text-lg sm:text-xl font-semibold tabular-nums tracking-tight text-slate-900">
+            {item.code}
+          </p>
+        </div>
+        <span
+          title={statusMeta.description}
+          className={cn(
+            "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold",
+            statusMeta.badge
+          )}
+        >
+          <span className={cn("h-1.5 w-1.5 rounded-full", statusMeta.dot)} />
+          {statusMeta.label}
+        </span>
+      </div>
+
+      <dl className={cn("mt-4 grid gap-3", isBatch ? "grid-cols-1" : "grid-cols-2")}>
+        <div className="min-w-0">
+          <dt className="text-[11px] font-medium text-slate-500">Equipo</dt>
+          <dd className="mt-0.5 break-words text-sm font-semibold leading-snug text-slate-900">
+            {item.deviceLabel}
+          </dd>
+        </div>
+        {!isBatch && (
+          <div className="min-w-0">
+            <dt className="text-[11px] font-medium text-slate-500">Cliente</dt>
+            <dd className="mt-0.5 break-words text-sm font-semibold leading-snug text-slate-900">
+              {item.customerLabel}
+            </dd>
+          </div>
+        )}
+      </dl>
+
+      <div className="mt-5 border-t border-slate-100 pt-4">
+        <ol className="flex items-start">
+          {STEPS.map((step, stepIndex) => {
+            const done = stepIndex < activeStep || item.status === "Completado";
+            const active = stepIndex === activeStep && item.status !== "Completado";
+            const lineDone = stepIndex < activeStep || item.status === "Completado";
+
+            return (
+              <li
+                key={step.label}
+                className="relative flex flex-1 flex-col items-center"
+              >
+                {stepIndex < STEPS.length - 1 && (
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "absolute left-1/2 top-3.5 h-0.5 w-full -translate-y-1/2",
+                      lineDone ? "bg-emerald-500" : "bg-slate-200"
+                    )}
+                  />
+                )}
+                <span
+                  className={cn(
+                    "relative z-10 flex h-7 w-7 items-center justify-center rounded-full border text-[10px] font-bold",
+                    done
+                      ? "border-emerald-500 bg-emerald-500 text-white"
+                      : active
+                        ? isReady
+                          ? "border-emerald-500 bg-emerald-500 text-white ring-4 ring-emerald-100"
+                          : "border-blue-500 bg-white text-blue-600 ring-4 ring-blue-50"
+                        : "border-slate-200 bg-white text-slate-400"
+                  )}
+                >
+                  {done ? <Check className="h-3.5 w-3.5" /> : stepIndex + 1}
+                </span>
+                <span
+                  className={cn(
+                    "mt-2 text-center text-[10px] font-semibold leading-tight",
+                    active && isReady
+                      ? "text-emerald-800"
+                      : done || active
+                        ? "text-slate-800"
+                        : "text-slate-400"
+                  )}
+                >
+                  {step.label}
+                </span>
+                <span className="mt-0.5 text-center text-[9px] leading-tight text-slate-400">
+                  {step.hint}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+
+        {paidInFull && item.totalAmount > 0 && (
+          <div className="mt-3 flex items-center justify-center gap-1.5 text-[10px] font-semibold text-emerald-700">
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+            Pago confirmado
+          </div>
+        )}
+      </div>
+
+      {isBatch && item.totalAmount > 0 && (
+        <div className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs tabular-nums">
+          <span className="text-slate-500">
+            Total <strong className="font-semibold text-slate-800">${money(item.totalAmount)}</strong>
+            {item.paidAmount > 0 && (
+              <> · Abonado <strong className="font-semibold text-emerald-700">${money(item.paidAmount)}</strong></>
+            )}
+          </span>
+          <span
+            className={cn(
+              "font-semibold whitespace-nowrap",
+              item.balanceDue > 0.009 ? "text-amber-700" : "text-emerald-700"
+            )}
+          >
+            {item.balanceDue > 0.009 ? `Saldo $${money(item.balanceDue)}` : "Al día"}
+          </span>
+        </div>
+      )}
+
+      {item.status === "Listo" && (
+        <div className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+          <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+          <div className="space-y-0.5">
+            <p className="text-xs font-semibold text-emerald-900">
+              {isBatch ? "¡Este equipo está listo!" : "¡Tu equipo está listo!"}
+            </p>
+            <p className="text-[11px] leading-relaxed text-emerald-800">
+              Puedes pasar a retirarlo en tienda.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {item.status === "Garantía" && (
+        <div className="mt-4 flex items-start gap-2 rounded-xl border border-indigo-200/80 bg-indigo-50/70 p-3 text-[11px] leading-relaxed text-indigo-800">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
+          <p>
+            Tu equipo se encuentra en revisión por garantía. El taller
+            se comunicará contigo para coordinar los siguientes pasos.
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function PublicTrackingDetailPage() {
   const params = useParams<{ code: string | string[] }>();
   const rawCode = Array.isArray(params?.code) ? params.code[0] : params?.code;
@@ -104,12 +274,18 @@ export default function PublicTrackingDetailPage() {
   const { firestore } = useFirebase();
 
   const [tracking, setTracking] = useState<PublicRepairTracking | null>(null);
+  const [siblingMap, setSiblingMap] = useState<Record<string, PublicRepairTracking | null>>({});
   const [businessPayment, setBusinessPayment] = useState<PublicBusinessPayment | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState("");
+
+  const siblingCodesKey = useMemo(() => {
+    if (!tracking?.siblingCodes || tracking.siblingCodes.length < 2) return "";
+    return tracking.siblingCodes.join("|");
+  }, [tracking?.siblingCodes]);
 
   const loadTracking = useCallback(
     async (isManualRefresh = false) => {
@@ -130,6 +306,19 @@ export default function PublicTrackingDetailPage() {
         const data = await fetchPublicRepairTracking(firestore, code);
         if (data) {
           setTracking(data);
+          if (data.siblingCodes && data.siblingCodes.length > 1) {
+            const otherCodes = data.siblingCodes.filter((c) => c !== data.code);
+            const results = await Promise.all(
+              otherCodes.map(async (c) => [c, await fetchPublicRepairTracking(firestore, c).catch(() => null)] as const)
+            );
+            setSiblingMap((prev) => {
+              const next = { ...prev };
+              for (const [c, item] of results) {
+                next[c] = item;
+              }
+              return next;
+            });
+          }
         } else {
           setTracking(null);
           setNotFound(true);
@@ -156,6 +345,7 @@ export default function PublicTrackingDetailPage() {
     setIsLoading(true);
     setError("");
     setNotFound(false);
+    setSiblingMap({});
 
     const unsubscribe = subscribePublicRepairTracking(
       firestore,
@@ -177,6 +367,41 @@ export default function PublicTrackingDetailPage() {
 
     return unsubscribe;
   }, [code, firestore]);
+
+  // Suscripción puntual por ID exacto a los demás equipos del lote (sin listar la colección).
+  useEffect(() => {
+    if (!firestore || !tracking || !siblingCodesKey) {
+      setSiblingMap({});
+      return;
+    }
+
+    const otherCodes = siblingCodesKey
+      .split("|")
+      .filter((c) => c && c !== tracking.code);
+
+    if (otherCodes.length === 0) {
+      setSiblingMap({});
+      return;
+    }
+
+    const unsubscribers = otherCodes.map((siblingCode) =>
+      subscribePublicRepairTracking(
+        firestore,
+        siblingCode,
+        (siblingData) => {
+          setSiblingMap((prev) => ({ ...prev, [siblingCode]: siblingData }));
+        },
+        () => {
+          // Si un hermano falla o fue eliminado, no interrumpe el resto del lote.
+          setSiblingMap((prev) => ({ ...prev, [siblingCode]: null }));
+        }
+      )
+    );
+
+    return () => {
+      unsubscribers.forEach((unsub) => unsub());
+    };
+  }, [firestore, tracking?.code, siblingCodesKey]);
 
   useEffect(() => {
     if (!firestore || !tracking?.ownerUid) {
@@ -220,26 +445,43 @@ export default function PublicTrackingDetailPage() {
     }
   }, []);
 
+  const batchItems = useMemo(() => {
+    if (!tracking) return [] as PublicRepairTracking[];
+    if (!tracking.siblingCodes || tracking.siblingCodes.length < 2) {
+      return [tracking];
+    }
+
+    const list: PublicRepairTracking[] = [];
+    const seen = new Set<string>();
+    for (const siblingCode of tracking.siblingCodes) {
+      if (seen.has(siblingCode)) continue;
+      seen.add(siblingCode);
+      const item = siblingCode === tracking.code ? tracking : siblingMap[siblingCode];
+      if (item) list.push(item);
+    }
+    if (!list.some((item) => item.code === tracking.code)) {
+      list.unshift(tracking);
+    }
+    return list;
+  }, [tracking, siblingMap]);
+
+  const isBatch = batchItems.length > 1;
+
   useEffect(() => {
     document.title = tracking
-      ? `${tracking.code} · ${tracking.businessName}`
+      ? isBatch
+        ? `${batchItems.length} equipos · ${tracking.businessName}`
+        : `${tracking.code} · ${tracking.businessName}`
       : "Seguimiento de reparación · Cobranza Online";
-  }, [tracking]);
+  }, [tracking, isBatch, batchItems.length]);
 
   const statusMeta = tracking ? STATUS_META[tracking.status] : null;
-  const activeStep =
-    tracking?.status === "Pendiente"
-      ? 0
-      : tracking?.status === "En reparación" ||
-          tracking?.status === "Pagado" ||
-          tracking?.status === "Garantía"
-        ? 1
-        : tracking?.status === "Listo"
-          ? 2
-          : 3;
-  const paidInFull = tracking ? tracking.balanceDue <= 0.009 : false;
-  const isReady = tracking?.status === "Listo";
-  const steps = STEPS;
+  const readyCount = batchItems.filter((item) => item.status === "Listo").length;
+  const deliveredCount = batchItems.filter((item) => item.status === "Completado").length;
+
+  const totalAmount = batchItems.reduce((sum, item) => sum + item.totalAmount, 0);
+  const paidAmount = batchItems.reduce((sum, item) => sum + item.paidAmount, 0);
+  const balanceDue = batchItems.reduce((sum, item) => sum + item.balanceDue, 0);
 
   const effectivePagoMovil = businessPayment
     ? {
@@ -257,20 +499,32 @@ export default function PublicTrackingDetailPage() {
         }
       : null;
 
-  const appliedRate = tracking
-    ? tracking.isPromo
-      ? (businessPayment?.parallelRate || businessPayment?.bcvRate || tracking.exchangeRate)
-      : (businessPayment?.bcvRate || tracking.exchangeRate)
-    : undefined;
+  const getItemRate = (item: PublicRepairTracking): number | undefined =>
+    item.isPromo
+      ? (businessPayment?.parallelRate || businessPayment?.bcvRate || item.exchangeRate)
+      : (businessPayment?.bcvRate || item.exchangeRate);
 
-  const balanceBs =
-    tracking && tracking.balanceDue > 0.009 && appliedRate && appliedRate > 0
-      ? tracking.balanceDue * appliedRate
-      : null;
+  const appliedRate = tracking ? getItemRate(tracking) : undefined;
+
+  const balanceBs = useMemo(() => {
+    if (balanceDue <= 0.009) return null;
+    let sumBs = 0;
+    let hasAllRates = true;
+    for (const item of batchItems) {
+      if (item.balanceDue <= 0.009) continue;
+      const rate = getItemRate(item);
+      if (!rate || rate <= 0) {
+        hasAllRates = false;
+        break;
+      }
+      sumBs += item.balanceDue * rate;
+    }
+    return hasAllRates && sumBs > 0 ? sumBs : null;
+  }, [batchItems, balanceDue, businessPayment]);
 
   const showPagoMovilCard = Boolean(
     tracking &&
-    tracking.balanceDue > 0.009 &&
+    balanceDue > 0.009 &&
     effectivePagoMovil?.showPagoMovil &&
     effectivePagoMovil.bank &&
     effectivePagoMovil.idNumber &&
@@ -281,14 +535,22 @@ export default function PublicTrackingDetailPage() {
     ? extractBankCode(effectivePagoMovil.bank)
     : "";
 
+  const unpaidCodes = batchItems
+    .filter((item) => item.balanceDue > 0.009)
+    .map((item) => item.code);
+
   const copyAllPagoMovilText = showPagoMovilCard && effectivePagoMovil
     ? [
         `Pago Móvil - ${tracking?.businessName || "Cobranza Online"}`,
         `Banco: ${effectivePagoMovil.bank}`,
         `Cédula/RIF: ${effectivePagoMovil.idNumber}`,
         `Teléfono: ${effectivePagoMovil.phone}`,
-        balanceBs !== null ? `Monto: Bs ${money(balanceBs)}` : `Saldo: $${money(tracking?.balanceDue || 0)}`,
-        tracking?.code ? `Orden: ${tracking.code}` : "",
+        balanceBs !== null ? `Monto: Bs ${money(balanceBs)}` : `Saldo: $${money(balanceDue)}`,
+        unpaidCodes.length > 1
+          ? `Órdenes: ${unpaidCodes.join(", ")}`
+          : tracking?.code
+            ? `Orden: ${tracking.code}`
+            : "",
       ]
         .filter(Boolean)
         .join("\n")
@@ -297,10 +559,17 @@ export default function PublicTrackingDetailPage() {
   const whatsappHref = tracking?.businessPhone
     ? buildWhatsAppUrl(
         tracking.businessPhone,
-        `Hola ${tracking.businessName}, consulto por la orden ${tracking.code}.`,
+        isBatch
+          ? `Hola ${tracking.businessName}, consulto por mi orden de ${batchItems.length} equipos (${batchItems.map((i) => i.code).join(", ")}).`
+          : `Hola ${tracking.businessName}, consulto por la orden ${tracking.code}.`,
       ) || ""
     : "";
-  const updatedLabel = tracking ? formatTrackingDate(tracking.updatedAt) : "";
+
+  const latestUpdatedAt = batchItems.reduce(
+    (latest, item) => (item.updatedAt > latest ? item.updatedAt : latest),
+    tracking?.updatedAt || ""
+  );
+  const updatedLabel = latestUpdatedAt ? formatTrackingDate(latestUpdatedAt) : "";
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -379,155 +648,60 @@ export default function PublicTrackingDetailPage() {
           </section>
         ) : (
           <div className="space-y-4">
-            <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                    Orden de reparación
-                  </p>
-                  <p className="mt-1 break-all font-mono text-xl font-semibold tabular-nums tracking-tight text-slate-900">
-                    {tracking.code}
-                  </p>
-                </div>
-                <span
-                  title={statusMeta.description}
-                  className={cn(
-                    "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold",
-                    statusMeta.badge
-                  )}
-                >
-                  <span className={cn("h-1.5 w-1.5 rounded-full", statusMeta.dot)} />
-                  {statusMeta.label}
-                </span>
-              </div>
-
-              <dl className="mt-4 grid grid-cols-2 gap-3">
-                <div className="min-w-0">
-                  <dt className="text-[11px] font-medium text-slate-500">Equipo</dt>
-                  <dd className="mt-0.5 break-words text-sm font-semibold leading-snug text-slate-900">
-                    {tracking.deviceLabel}
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-[11px] font-medium text-slate-500">Cliente</dt>
-                  <dd className="mt-0.5 break-words text-sm font-semibold leading-snug text-slate-900">
-                    {tracking.customerLabel}
-                  </dd>
-                </div>
-              </dl>
-
-              <div className="mt-5 border-t border-slate-100 pt-4">
-                <ol className="flex items-start">
-                  {steps.map((step, index) => {
-                    const done =
-                      index < activeStep ||
-                      tracking.status === "Completado";
-                    const active =
-                      index === activeStep && tracking.status !== "Completado";
-                    const lineDone =
-                      index < activeStep ||
-                      tracking.status === "Completado";
-
-                    return (
-                      <li
-                        key={step.label}
-                        className="relative flex flex-1 flex-col items-center"
-                      >
-                        {index < steps.length - 1 && (
-                          <span
-                            aria-hidden
-                            className={cn(
-                              "absolute left-1/2 top-3.5 h-0.5 w-full -translate-y-1/2",
-                              lineDone ? "bg-emerald-500" : "bg-slate-200"
-                            )}
-                          />
-                        )}
-                        <span
-                          className={cn(
-                            "relative z-10 flex h-7 w-7 items-center justify-center rounded-full border text-[10px] font-bold",
-                            done
-                              ? "border-emerald-500 bg-emerald-500 text-white"
-                              : active
-                                ? isReady
-                                  ? "border-emerald-500 bg-emerald-500 text-white ring-4 ring-emerald-100"
-                                  : "border-blue-500 bg-white text-blue-600 ring-4 ring-blue-50"
-                                : "border-slate-200 bg-white text-slate-400"
-                          )}
-                        >
-                          {done ? <Check className="h-3.5 w-3.5" /> : index + 1}
-                        </span>
-                        <span
-                          className={cn(
-                            "mt-2 text-center text-[10px] font-semibold leading-tight",
-                            active && isReady
-                              ? "text-emerald-800"
-                              : done || active
-                                ? "text-slate-800"
-                                : "text-slate-400"
-                          )}
-                        >
-                          {step.label}
-                        </span>
-                        <span className="mt-0.5 text-center text-[9px] leading-tight text-slate-400">
-                          {step.hint}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ol>
-
-                {paidInFull && tracking.totalAmount > 0 && (
-                  <div className="mt-3 flex items-center justify-center gap-1.5 text-[10px] font-semibold text-emerald-700">
-                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                    Pago confirmado
-                  </div>
-                )}
-              </div>
-
-              {tracking.status === "Listo" && (
-                <div className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                  <div className="space-y-0.5">
-                    <p className="text-xs font-semibold text-emerald-900">
-                      ¡Tu equipo está listo!
+            {isBatch && (
+              <section className="rounded-2xl border border-blue-200/80 bg-white p-4 shadow-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-blue-600">
+                      Orden grupal · {batchItems.length} equipos
                     </p>
-                    <p className="text-[11px] leading-relaxed text-emerald-800">
-                      Puedes pasar a retirarlo en tienda.
+                    <p className="mt-0.5 truncate text-sm font-semibold text-slate-900">
+                      {tracking.customerLabel}
                     </p>
                   </div>
+                  <span className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 tabular-nums">
+                    {deliveredCount === batchItems.length
+                      ? "Todos entregados"
+                      : readyCount === batchItems.length
+                        ? "Todos listos"
+                        : readyCount > 0
+                          ? `${readyCount} de ${batchItems.length} listo${readyCount === 1 ? "" : "s"}`
+                          : `${batchItems.length} en seguimiento`}
+                  </span>
                 </div>
-              )}
+              </section>
+            )}
 
-              {tracking.status === "Garantía" && (
-                <div className="mt-4 flex items-start gap-2 rounded-xl border border-indigo-200/80 bg-indigo-50/70 p-3 text-[11px] leading-relaxed text-indigo-800">
-                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
-                  <p>
-                    Tu equipo se encuentra en revisión por garantía. El taller
-                    se comunicará contigo para coordinar los siguientes pasos.
-                  </p>
-                </div>
-              )}
-            </section>
+            {batchItems.map((item, idx) => (
+              <DeviceTrackingCard
+                key={item.code}
+                item={item}
+                index={idx}
+                isBatch={isBatch}
+              />
+            ))}
 
-            {tracking.totalAmount > 0 && (
+            {totalAmount > 0 && (
               <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-                <div className="flex items-center gap-2">
-                  <Wallet className="h-4 w-4 text-blue-600" />
-                  <h2 className="text-sm font-semibold text-slate-900">
-                    Resumen de pago
-                  </h2>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Wallet className="h-4 w-4 text-blue-600" />
+                    <h2 className="text-sm font-semibold text-slate-900">
+                      {isBatch ? `Resumen de pago (${batchItems.length} equipos)` : "Resumen de pago"}
+                    </h2>
+                  </div>
                 </div>
                 <dl className="mt-3 grid grid-cols-3 gap-2">
                   <div>
                     <dt className="text-[10px] font-medium text-slate-500">Total</dt>
                     <dd className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">
-                      ${money(tracking.totalAmount)}
+                      ${money(totalAmount)}
                     </dd>
                   </div>
                   <div>
                     <dt className="text-[10px] font-medium text-slate-500">Abonado</dt>
                     <dd className="mt-0.5 text-sm font-semibold tabular-nums text-emerald-700">
-                      ${money(tracking.paidAmount)}
+                      ${money(paidAmount)}
                     </dd>
                   </div>
                   <div className="text-right">
@@ -535,12 +709,12 @@ export default function PublicTrackingDetailPage() {
                     <dd
                       className={cn(
                         "mt-0.5 text-sm font-semibold tabular-nums",
-                        tracking.balanceDue > 0
+                        balanceDue > 0.009
                           ? "text-amber-700"
                           : "text-emerald-700"
                       )}
                     >
-                      ${money(tracking.balanceDue)}
+                      ${money(balanceDue)}
                     </dd>
                     {balanceBs !== null && (
                       <p className="mt-0.5 text-[11px] font-medium tabular-nums text-slate-500">

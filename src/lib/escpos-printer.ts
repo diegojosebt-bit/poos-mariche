@@ -1124,7 +1124,11 @@ export function buildSaleEscPosPayload(props: {
 
   const showInfo = profile?.showInfoOnReceipt;
   const showRate = profile?.showRateOnReceipt !== false;
-  const isRepairReceipt = Boolean(sale.repairJobId && repairData);
+  const multiAllocations =
+    Array.isArray(sale.repairAllocations) && sale.repairAllocations.length > 1
+      ? sale.repairAllocations
+      : null;
+  const isRepairReceipt = !multiAllocations && Boolean(sale.repairJobId && repairData);
   const bcvRate = sale.bcvRateAtTime || 1;
   const totalBs = sale.totalAmount * bcvRate;
 
@@ -1219,7 +1223,7 @@ export function buildSaleEscPosPayload(props: {
   });
 
   if (isRepairReceipt && repairData) {
-    const prevPaid = repairData.amountPaid - (sale.actualPaidAmount || 0);
+    const prevPaid = Math.max(0, repairData.amountPaid - (sale.actualPaidAmount || 0));
     const remaining = Math.max(0, repairData.estimatedCost - repairData.amountPaid);
     sections.push({
       title: 'RESUMEN DE CUENTA',
@@ -1238,6 +1242,35 @@ export function buildSaleEscPosPayload(props: {
           bold: true,
         },
       ],
+    });
+  } else if (multiAllocations) {
+    const allocRows: EscPosTicketRow[] = [];
+    for (const alloc of multiAllocations) {
+      allocRows.push({
+        left: `${alloc.repairJobId}`,
+        right: `+$${formatCurrency(alloc.amountApplied, 'USD')}`,
+        bold: true,
+      });
+      allocRows.push({
+        left: `  ${alloc.deviceLabel || 'Equipo'}`,
+        right:
+          alloc.remainingAfter <= 0.009
+            ? 'PAGADO'
+            : `Resta $${formatCurrency(alloc.remainingAfter, 'USD')}`,
+      });
+    }
+    const totalRemainingAfter = multiAllocations.reduce(
+      (sum, a) => sum + Math.max(0, a.remainingAfter),
+      0
+    );
+    allocRows.push({
+      left: 'SALDO TOTAL RESTANTE:',
+      right: `$${formatCurrency(totalRemainingAfter, 'USD')}`,
+      bold: true,
+    });
+    sections.push({
+      title: `DESGLOSE POR EQUIPO (${multiAllocations.length})`,
+      rows: allocRows,
     });
   }
 
@@ -1643,6 +1676,18 @@ export function buildBatchCustomerRepairEscPosPayload(props: {
     footerLines.push(`TASA REF: ${appliedRate.toFixed(2)} Bs/$`);
   }
 
+  const trackingUrl =
+    props.qrEnabled === false
+      ? undefined
+      : props.qrUrl || undefined;
+  const trackingCaption =
+    props.qrEnabled === false
+      ? undefined
+      : props.qrCaption ||
+        (trackingUrl && first?.id
+          ? `Escanea para ver tus ${repairJobs.length} equipos: ${first.id}`
+          : undefined);
+
   return {
     logoUrl:
       profile?.showTicketLogo && profile?.ticketLogoUrl
@@ -1654,6 +1699,8 @@ export function buildBatchCustomerRepairEscPosPayload(props: {
     dateLine: fecha,
     sections,
     totals,
+    qrUrl: trackingUrl,
+    qrCaption: trackingCaption,
     footerLines,
   };
 }

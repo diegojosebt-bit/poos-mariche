@@ -1,5 +1,10 @@
 "use client";
 import { computePaymentTotals } from "@/lib/payments";
+import {
+  computeCascadeRepairAllocations,
+  validateRepairAllocations,
+  type RepairAllocationCandidate,
+} from "@/lib/repair-payment-allocations";
 
 import type { CartItem, Payment, PaymentMethod, Sale, Product, UserProfile, RepairJob } from "@/lib/types";
 import { Button } from "../ui/button";
@@ -45,10 +50,17 @@ type CheckoutDialogProps = {
   children?: ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  onCheckout: (payments: Payment[], changeGiven: Payment[], totalChangeInUSD: number) => Promise<Sale | null>;
+  onCheckout: (
+    payments: Payment[],
+    changeGiven: Payment[],
+    totalChangeInUSD: number,
+    repairAllocations?: Record<string, number>,
+  ) => Promise<Sale | null>;
   onClearCart: () => void;
   isRepairSale?: boolean;
   repairData?: RepairJob | null;
+  repairEntries?: RepairAllocationCandidate[];
+  nonRepairTotal?: number;
   customerName?: string;
   customerID?: string;
 };
@@ -88,6 +100,8 @@ export function CheckoutDialog({
     onClearCart, 
     isRepairSale, 
     repairData, 
+    repairEntries = [],
+    nonRepairTotal = 0,
     customerName, 
     customerID 
 }: CheckoutDialogProps) {
@@ -108,6 +122,7 @@ export function CheckoutDialog({
   const [changePayments, setChangePayments] = useState<TempPayment[]>([]);
   const [isGivingChange, setIsGivingChange] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [customAllocations, setCustomAllocations] = useState<Record<string, number> | null>(null);
   const router = useRouter();
   const { profile } = useDashboardStore();
   
@@ -119,6 +134,7 @@ export function CheckoutDialog({
       setChangePayments([]);
       setIsGivingChange(false);
       setIsSubmitting(false);
+      setCustomAllocations(null);
     }
   }, [open, completedSale]);
 
@@ -146,7 +162,49 @@ export function CheckoutDialog({
   const requiredChangeInUSD = totals.requiredChangeUSD;
   const changeDifference = totals.changeDifference;
 
-  const canConfirm = useMemo(() => !isSubmitting && totals.canConfirm, [totals, isSubmitting]);
+  const repairsTotalUSD = useMemo(
+    () => repairEntries.reduce((sum, entry) => sum + Math.max(0, entry.remaining), 0),
+    [repairEntries],
+  );
+  const effectiveRepairPaymentUSD = Math.max(0, totals.netPaidUSD - nonRepairTotal);
+  const failsNonRepairCoverage =
+    nonRepairTotal > 0.009 &&
+    repairEntries.length > 0 &&
+    totalPaid > 0 &&
+    totals.netPaidUSD < nonRepairTotal - 0.01;
+  const isMultiRepairPartial =
+    repairEntries.length > 1 &&
+    !failsNonRepairCoverage &&
+    effectiveRepairPaymentUSD > 0.009 &&
+    effectiveRepairPaymentUSD < repairsTotalUSD - 0.01;
+
+  const autoAllocations = useMemo(
+    () => computeCascadeRepairAllocations(repairEntries, effectiveRepairPaymentUSD),
+    [repairEntries, effectiveRepairPaymentUSD],
+  );
+
+  // Si cambia el total recibido para reparaciones, recalculamos la cascada limpia
+  useEffect(() => {
+    setCustomAllocations(null);
+  }, [effectiveRepairPaymentUSD, repairEntries.length]);
+
+  const activeAllocations = customAllocations ?? autoAllocations;
+  const allocationValidation = useMemo(
+    () =>
+      isMultiRepairPartial
+        ? validateRepairAllocations(repairEntries, activeAllocations, effectiveRepairPaymentUSD)
+        : { valid: true, sum: effectiveRepairPaymentUSD, difference: 0 },
+    [isMultiRepairPartial, repairEntries, activeAllocations, effectiveRepairPaymentUSD],
+  );
+
+  const canConfirm = useMemo(
+    () =>
+      !isSubmitting &&
+      totals.canConfirm &&
+      !failsNonRepairCoverage &&
+      (!isMultiRepairPartial || allocationValidation.valid),
+    [totals, isSubmitting, failsNonRepairCoverage, isMultiRepairPartial, allocationValidation.valid],
+  );
 
   const handleAddPayment = (method: PaymentMethod) => {
     const option = PAYMENT_METHODS.find(m => m.value === method);
@@ -212,7 +270,8 @@ export function CheckoutDialog({
         const sale = await onCheckout(
             payments.map(({ id, ...rest }) => rest),
             finalChangeGiven,
-            finalTotalChangeUSD
+            finalTotalChangeUSD,
+            repairEntries.length > 1 ? activeAllocations : undefined,
         );
         
         if(sale) {
@@ -573,6 +632,98 @@ export function CheckoutDialog({
                             </p>
                         </div>
                     )}
+
+                    {failsNonRepairCoverage && (
+                        <div className="rounded-xl border border-rose-200 bg-rose-50/90 px-3 py-2 text-[11px] font-medium text-rose-700">
+                            El pago recibido debe cubrir al menos los productos de tienda (${formatCurrency(nonRepairTotal)}).
+                        </div>
+                    )}
+
+                    {/* Distribución visible y editable cuando hay abono parcial sobre 2+ reparaciones */}
+                    <SmoothCollapse open={isMultiRepairPartial}>
+                        <div className="space-y-2 rounded-xl border border-blue-200/80 bg-blue-50/40 p-3">
+                            <div className="flex items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                    <p className="text-[11px] font-semibold text-slate-900">
+                                        Distribución del abono ({repairEntries.length} equipos)
+                                    </p>
+                                    <p className="text-[10px] text-slate-500">
+                                        A repartir: <strong className="tabular-nums text-slate-800">${formatCurrency(effectiveRepairPaymentUSD)}</strong> · Puedes ajustar por equipo
+                                    </p>
+                                </div>
+                                {customAllocations !== null && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setCustomAllocations(null)}
+                                        className="shrink-0 rounded-lg border border-blue-200 bg-white px-2 py-1 text-[10px] font-semibold text-blue-700 hover:bg-blue-50"
+                                    >
+                                        Auto
+                                    </button>
+                                )}
+                            </div>
+
+                            <div className="space-y-1.5">
+                                {repairEntries.map((entry, idx) => {
+                                    const assigned = activeAllocations[entry.repairJobId] ?? 0;
+                                    const remainingAfter = Math.max(0, entry.remaining - assigned);
+                                    return (
+                                        <div
+                                            key={entry.repairJobId}
+                                            className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5"
+                                        >
+                                            <div className="min-w-0 flex-1">
+                                                <p className="truncate text-[11px] font-semibold text-slate-800">
+                                                    #{idx + 1} · {entry.label}
+                                                </p>
+                                                <p className="text-[10px] tabular-nums text-slate-500">
+                                                    Deuda: ${formatCurrency(entry.remaining)}
+                                                    {assigned > 0.009 && (
+                                                        <span className={remainingAfter <= 0.009 ? " ml-1.5 font-semibold text-emerald-700" : " ml-1.5 text-amber-700"}>
+                                                            → {remainingAfter <= 0.009 ? "Queda pagado" : `Resta $${formatCurrency(remainingAfter)}`}
+                                                        </span>
+                                                    )}
+                                                </p>
+                                            </div>
+                                            <div className="flex items-center gap-1 shrink-0">
+                                                <span className="text-[11px] font-semibold text-slate-400">$</span>
+                                                <Input
+                                                    type="number"
+                                                    step="0.01"
+                                                    min={0}
+                                                    max={entry.remaining}
+                                                    value={assigned === 0 ? "" : assigned}
+                                                    placeholder="0.00"
+                                                    aria-label={`Monto asignado a ${entry.repairJobId}`}
+                                                    onChange={(e) => {
+                                                        const raw = e.target.value;
+                                                        const num = raw === "" ? 0 : Math.max(0, parseFloat(raw) || 0);
+                                                        setCustomAllocations({
+                                                            ...activeAllocations,
+                                                            [entry.repairJobId]: Number(num.toFixed(2)),
+                                                        });
+                                                    }}
+                                                    className="h-7 w-20 rounded-md border-slate-200 bg-slate-50/70 px-2 text-right text-xs font-semibold tabular-nums text-slate-900 focus:bg-white"
+                                                />
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+
+                            <div
+                                className={cn(
+                                    "rounded-lg border px-2.5 py-1.5 text-center text-[11px] font-medium tabular-nums",
+                                    allocationValidation.valid
+                                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                        : "border-rose-200 bg-rose-50 text-rose-700",
+                                )}
+                            >
+                                {allocationValidation.valid
+                                    ? `Distribución cuadrada ($${formatCurrency(allocationValidation.sum)}) ✓`
+                                    : allocationValidation.error}
+                            </div>
+                        </div>
+                    </SmoothCollapse>
 
                     {/* Resumen de Vuelto / Saldo */}
                     <SmoothCollapse open={potentialChangeInUSD > 0.009}>

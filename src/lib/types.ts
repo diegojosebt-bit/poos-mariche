@@ -85,6 +85,10 @@ export type RepairJob = {
   deletionReason?: string;
   cashierId?: string;
   cashierName?: string;
+  /** Identificador de lote cuando el cliente ingresa varios equipos en una misma visita. */
+  batchId?: string;
+  /** Folios hermanos del mismo lote (incluye el propio id) para reimpresión y seguimiento conjunto. */
+  batchJobIds?: string[];
 };
 
 export type FiadoStatus = 'Pendiente' | 'Pagado';
@@ -228,10 +232,27 @@ export type Payment = {
   reference?: string;
 }
 
+export type RepairPaymentAllocation = {
+  repairJobId: string;
+  deviceLabel?: string;
+  amountApplied: number;
+  discountApplied?: number;
+  previousAmountPaid: number;
+  newAmountPaid: number;
+  estimatedCostAfter: number;
+  remainingAfter: number;
+  partsConsumedInSale?: boolean;
+  consumedParts?: ReservedPart[];
+};
+
 export type Sale = {
   id?: string;
   items: (CartItem & { price: number; costPrice: number })[];
   repairJobId?: string;
+  /** Folios de todas las reparaciones que recibieron pago en esta transacción. */
+  repairJobIds?: string[];
+  /** Desglose exacto del pago acreditado a cada reparación (permite abonos y reembolsos exactos). */
+  repairAllocations?: RepairPaymentAllocation[];
   fiadoId?: string;
   customerName?: string;
   customerID?: string;

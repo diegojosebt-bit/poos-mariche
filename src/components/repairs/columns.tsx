@@ -32,9 +32,10 @@ import { es } from "date-fns/locale"
 import { useCurrency } from "@/hooks/use-currency"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select"
 import { useFirebase, useDoc, useMemoFirebase, useCollection } from "@/firebase"
-import { doc, runTransaction, type DocumentSnapshot, collection, query, where, getDoc } from "firebase/firestore"
-import { handlePrintAllTickets, handlePrintCustomerTicket, handlePrintInternalTicket, handlePrintStickerTicket } from "./repair-ticket"
+import { doc, runTransaction, type DocumentSnapshot, collection, query, where, getDoc, getDocs } from "firebase/firestore"
+import { handlePrintAllTickets, handlePrintBatchCustomerTicket, handlePrintCustomerTicket, handlePrintInternalTicket, handlePrintStickerTicket } from "./repair-ticket"
 import { AdminAuthDialog } from "../admin-auth-dialog"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "../ui/input"
 import { useState, type ReactNode, useEffect } from "react"
 import { cn } from "@/lib/utils"
@@ -43,7 +44,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useDashboardStore } from "@/contexts/dashboard-context"
 import { queryCache } from "@/lib/firestore/query-cache"
 import { ensureOnline } from "@/lib/offline-guard"
-import { getOfflineQueue } from "@/lib/offline-sync-manager"
+import { buildMultiRepairPosUrl, hasOfflinePendingPaymentForRepair, isRepairPayable } from "@/lib/repair-payment-allocations"
 import { buildWhatsAppUrl, normalizeWhatsAppPhone } from "@/lib/phone"
 import {
   buildRepairTrackingUrl,
@@ -173,7 +174,7 @@ function RepairHistoryDialog({ repairJob, children }: { repairJob: RepairJob, ch
   const [open, setOpen] = useState(false);
   const { format: formatCurrency } = useCurrency();
   
-  const salesQuery = useMemoFirebase(() => {
+  const legacySalesQuery = useMemoFirebase(() => {
     if (!firestore || !user || !repairJob.id || !open) return null;
     return query(
       collection(firestore, "users", user.uid, "sale_transactions"),
@@ -181,11 +182,27 @@ function RepairHistoryDialog({ repairJob, children }: { repairJob: RepairJob, ch
     );
   }, [firestore, user?.uid, repairJob.id, open]);
 
-  const { data: rawSales, isLoading } = useCollection<Sale>(salesQuery);
-  
-  const sales = (rawSales || []).sort((a, b) => 
-    (a.transactionDate || "").localeCompare(b.transactionDate || "")
-  );
+  const multiSalesQuery = useMemoFirebase(() => {
+    if (!firestore || !user || !repairJob.id || !open) return null;
+    return query(
+      collection(firestore, "users", user.uid, "sale_transactions"),
+      where("repairJobIds", "array-contains", repairJob.id)
+    );
+  }, [firestore, user?.uid, repairJob.id, open]);
+
+  const { data: legacyRawSales, isLoading: loadingLegacy } = useCollection<Sale>(legacySalesQuery);
+  const { data: multiRawSales, isLoading: loadingMulti } = useCollection<Sale>(multiSalesQuery);
+  const isLoading = loadingLegacy || loadingMulti;
+
+  const sales = (() => {
+    const byId = new Map<string, Sale>();
+    for (const s of [...(legacyRawSales || []), ...(multiRawSales || [])]) {
+      if (s?.id && !byId.has(s.id)) byId.set(s.id, s);
+    }
+    return Array.from(byId.values()).sort((a, b) =>
+      (a.transactionDate || "").localeCompare(b.transactionDate || "")
+    );
+  })();
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -218,20 +235,37 @@ function RepairHistoryDialog({ repairJob, children }: { repairJob: RepairJob, ch
                     <span className="text-[10px] font-black uppercase tracking-widest">Sincronizando cobros...</span>
                 </div>
             ) : sales.length > 0 ? (
-              sales.map((sale) => (
+              sales.map((sale) => {
+                const allocation = sale.repairAllocations?.find(
+                  (a) => a.repairJobId === repairJob.id
+                );
+                const appliedAmount = allocation
+                  ? allocation.amountApplied
+                  : (sale.actualPaidAmount || sale.totalAmount);
+                return (
                 <div key={sale.id} className="relative">
                   <div className="absolute -left-[41px] top-0.5 w-5 h-5 rounded-full bg-green-500 border-4 border-white shadow-md" />
                   <div className="space-y-1">
-                    <p className="text-[10px] font-black uppercase text-green-600 tracking-widest">Abono / Pago Recibido</p>
+                    <p className="text-[10px] font-black uppercase text-green-600 tracking-widest">
+                      {sale.status === 'refunded' ? 'Pago Reembolsado' : 'Abono / Pago Recibido'}
+                    </p>
                     <p className="text-xs font-bold text-slate-800">
                       {sale.transactionDate ? format(parseISO(sale.transactionDate), "dd/MM/yyyy — hh:mm:ss a", { locale: es }) : 'N/A'}
                     </p>
                     <div className="flex items-center gap-2">
-                        <span className="text-base font-black text-slate-900">${formatCurrency(sale.actualPaidAmount || sale.totalAmount)}</span>
+                        <span className={cn("text-base font-black text-slate-900", sale.status === 'refunded' && "line-through text-slate-400")}>
+                          ${formatCurrency(appliedAmount)}
+                        </span>
+                        {allocation && (sale.repairAllocations?.length ?? 0) > 1 && (
+                          <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">
+                            Cobro grupal
+                          </span>
+                        )}
                     </div>
                   </div>
                 </div>
-              ))
+                );
+              })
             ) : null}
 
             {repairJob.completedAt && (
@@ -289,41 +323,44 @@ export const ActionsCell = ({
     const useTrackingFlow = profile?.showRepairQr !== false;
 
     const handlePay = () => {
-        // Evita un segundo pago mientras el primero sigue en la cola offline:
-        // el saldo real no se puede validar sin internet.
-        if (user) {
-            const hasPendingPayment = getOfflineQueue(user.uid).some(
-                (op) => op.payload?.repairUpdate?.repairJobId === repairJob.id,
-            );
-            if (hasPendingPayment) {
-                toast({
-                    variant: "destructive",
-                    title: "Pago pendiente de sincronizar",
-                    description: "Ya hay un pago offline para esta reparación. Conecta a internet para validar el saldo antes de cobrar de nuevo.",
-                });
-                return;
-            }
+        if (user && repairJob.id && hasOfflinePendingPaymentForRepair(user.uid, repairJob.id)) {
+            toast({
+                variant: "destructive",
+                title: "Pago pendiente de sincronizar",
+                description: "Ya hay un pago offline para esta reparación. Conecta a internet para validar el saldo antes de cobrar de nuevo.",
+            });
+            return;
         }
 
-        const cleanJob = cleanObject({
-            id: repairJob.id,
-            customerName: repairJob.customerName,
-            customerPhone: repairJob.customerPhone,
-            customerID: repairJob.customerID,
-            deviceMake: repairJob.deviceMake,
-            deviceModel: repairJob.deviceModel,
-            reportedIssue: repairJob.reportedIssue,
-            estimatedCost: repairJob.estimatedCost,
-            amountPaid: repairJob.amountPaid,
-            isPaid: repairJob.isPaid,
-            status: repairJob.status,
-            createdAt: repairJob.createdAt,
-            isPromo: repairJob.isPromo,
-            reservedParts: repairJob.reservedParts,
-            consumedParts: repairJob.consumedParts
-        });
-        const repairData = encodeURIComponent(safeJsonStringify(cleanJob));
-        router.push(`/dashboard/pos?repairJob=${repairData}`);
+        const prepared = buildMultiRepairPosUrl([repairJob], user?.uid);
+        if (!prepared.ok) {
+            toast({
+                variant: "destructive",
+                title: prepared.title,
+                description: prepared.description,
+            });
+            return;
+        }
+        router.push(prepared.url);
+    };
+
+    const handlePayBatch = async () => {
+        const batchJobs = await loadBatchJobs();
+        const payableJobs = batchJobs.filter(isRepairPayable);
+        if (payableJobs.length <= 1) {
+            handlePay();
+            return;
+        }
+        const prepared = buildMultiRepairPosUrl(payableJobs, user?.uid);
+        if (!prepared.ok) {
+            toast({
+                variant: "destructive",
+                title: prepared.title,
+                description: prepared.description,
+            });
+            return;
+        }
+        router.push(prepared.url);
     };
 
     const prepareTrackingLink = async (): Promise<string | null> => {
@@ -400,7 +437,12 @@ export const ActionsCell = ({
         }
 
         const firstName = String(repairJob.customerName || "").trim().split(/\s+/)[0] || "";
-        const message = `Hola${firstName ? ` ${firstName}` : ""}, tu orden ${repairJob.id} ya tiene seguimiento público. Consulta el estado de tu equipo aquí: ${url}`;
+        const batchCount = Array.isArray(repairJob.batchJobIds) && repairJob.batchJobIds.length > 1
+            ? repairJob.batchJobIds.length
+            : 1;
+        const message = batchCount > 1
+            ? `Hola${firstName ? ` ${firstName}` : ""}, tu orden ${repairJob.id} (${batchCount} equipos) ya tiene seguimiento público. Consulta el estado de tus equipos aquí: ${url}`
+            : `Hola${firstName ? ` ${firstName}` : ""}, tu orden ${repairJob.id} ya tiene seguimiento público. Consulta el estado de tu equipo aquí: ${url}`;
         const whatsappUrl = buildWhatsAppUrl(normalizedPhone.digits, message);
         if (!whatsappUrl) {
             whatsappWindow?.close();
@@ -721,6 +763,94 @@ export const ActionsCell = ({
         }
     }
     
+    const hasBatch = Boolean(
+        repairJob.batchId ||
+        (Array.isArray(repairJob.batchJobIds) && repairJob.batchJobIds.length > 1)
+    );
+    const batchCountHint = Array.isArray(repairJob.batchJobIds) && repairJob.batchJobIds.length > 1
+        ? repairJob.batchJobIds.length
+        : undefined;
+
+    const loadBatchJobs = async (): Promise<RepairJob[]> => {
+        const tableRows = (table?.options?.data as RepairJob[] | undefined) || [];
+        const byId = new Map<string, RepairJob>();
+
+        if (repairJob.id && !repairJob.isDeleted) {
+            byId.set(repairJob.id, repairJob);
+        }
+
+        const expectedIds = Array.isArray(repairJob.batchJobIds)
+            ? repairJob.batchJobIds.filter((id): id is string => Boolean(id))
+            : [];
+
+        for (const row of tableRows) {
+            if (!row?.id || row.isDeleted) continue;
+            const matchesBatchId = Boolean(repairJob.batchId && row.batchId === repairJob.batchId);
+            const matchesSiblingList = expectedIds.includes(row.id);
+            if (matchesBatchId || matchesSiblingList) {
+                byId.set(row.id, row);
+            }
+        }
+
+        if (firestore && user) {
+            const missingIds = expectedIds.filter((id) => !byId.has(id));
+            if (missingIds.length > 0) {
+                const snaps = await Promise.all(
+                    missingIds.map((id) =>
+                        getDoc(doc(firestore, 'users', user.uid, 'repair_jobs', id)).catch(() => null)
+                    )
+                );
+                for (const snap of snaps) {
+                    if (snap?.exists()) {
+                        const data = { ...snap.data(), id: snap.id } as RepairJob;
+                        if (!data.isDeleted) byId.set(snap.id, data);
+                    }
+                }
+            } else if (repairJob.batchId && expectedIds.length === 0) {
+                try {
+                    const snap = await getDocs(
+                        query(
+                            collection(firestore, 'users', user.uid, 'repair_jobs'),
+                            where('batchId', '==', repairJob.batchId)
+                        )
+                    );
+                    snap.docs.forEach((d) => {
+                        const data = { ...d.data(), id: d.id } as RepairJob;
+                        if (!data.isDeleted) byId.set(d.id, data);
+                    });
+                } catch (err) {
+                    console.warn('[repairs] No se pudieron consultar equipos del lote:', err);
+                }
+            }
+        }
+
+        return Array.from(byId.values()).sort((a, b) =>
+            (a.createdAt || '').localeCompare(b.createdAt || '')
+        );
+    };
+
+    const onPrintBatchCustomer = async () => {
+        const batchJobs = await loadBatchJobs();
+        if (batchJobs.length <= 1) {
+            onPrintCustomer();
+            return;
+        }
+        handlePrintBatchCustomerTicket(
+            {
+                repairJobs: batchJobs,
+                businessName: profile?.businessName,
+                profile,
+                bcvRate,
+                parallelRate,
+                firestore: firestore || undefined,
+                ownerUid: user?.uid,
+            },
+            (error) => {
+                toast({ variant: "destructive", title: "Error", description: error });
+            }
+        );
+    };
+
     const onPrintAll = () => {
         handlePrintAllTickets({ repairJob, businessName: profile?.businessName, profile, bcvRate, parallelRate, firestore: firestore || undefined, ownerUid: user?.uid }, (error) => {
              toast({ variant: "destructive", title: "Error", description: error })
@@ -788,15 +918,32 @@ export const ActionsCell = ({
                                 {!isFullyPaid &&
                                     repairJob.status !== 'Completado' &&
                                     repairJob.status !== 'Garantía' && (
-                                        <DropdownMenuItem
-                                            onSelect={() => handlePay()}
-                                            disabled={isUpdating || isDelivering}
-                                            className="text-amber-600 font-bold bg-amber-50/50"
-                                            title="Cobra el saldo pendiente del cliente"
-                                        >
-                                            <DollarSign className="mr-2 h-4 w-4" />
-                                            Cobrar Saldo (${remainingBalance.toFixed(2)})
-                                        </DropdownMenuItem>
+                                        <>
+                                            <DropdownMenuItem
+                                                onSelect={() => handlePay()}
+                                                disabled={isUpdating || isDelivering}
+                                                className="text-amber-600 font-bold bg-amber-50/50"
+                                                title="Cobra el saldo pendiente del cliente"
+                                            >
+                                                <DollarSign className="mr-2 h-4 w-4" />
+                                                Cobrar Saldo (${remainingBalance.toFixed(2)})
+                                            </DropdownMenuItem>
+                                            {hasBatch && (
+                                                <DropdownMenuItem
+                                                    onSelect={() => {
+                                                        void handlePayBatch();
+                                                    }}
+                                                    disabled={isUpdating || isDelivering}
+                                                    className="text-blue-700 font-bold bg-blue-50/50"
+                                                    title="Cobra juntos todos los equipos con saldo de este lote"
+                                                >
+                                                    <DollarSign className="mr-2 h-4 w-4 text-blue-600" />
+                                                    {batchCountHint
+                                                        ? `Cobrar lote (${batchCountHint} equipos)`
+                                                        : "Cobrar lote completo"}
+                                                </DropdownMenuItem>
+                                            )}
+                                        </>
                                     )}
                                 {isFullyPaid &&
                                     repairJob.status !== 'Completado' &&
@@ -845,15 +992,32 @@ export const ActionsCell = ({
                                 {hasPendingDebt &&
                                     repairJob.status !== 'Completado' &&
                                     repairJob.status !== 'Garantía' && (
-                                        <DropdownMenuItem
-                                            onSelect={() => handlePay()}
-                                            disabled={isUpdating || isDelivering}
-                                            className="text-amber-600 font-bold bg-amber-50/50"
-                                            title="Cobra el saldo pendiente del cliente"
-                                        >
-                                            <DollarSign className="mr-2 h-4 w-4" />
-                                            Cobrar Saldo (${remainingBalance.toFixed(2)})
-                                        </DropdownMenuItem>
+                                        <>
+                                            <DropdownMenuItem
+                                                onSelect={() => handlePay()}
+                                                disabled={isUpdating || isDelivering}
+                                                className="text-amber-600 font-bold bg-amber-50/50"
+                                                title="Cobra el saldo pendiente del cliente"
+                                            >
+                                                <DollarSign className="mr-2 h-4 w-4" />
+                                                Cobrar Saldo (${remainingBalance.toFixed(2)})
+                                            </DropdownMenuItem>
+                                            {hasBatch && (
+                                                <DropdownMenuItem
+                                                    onSelect={() => {
+                                                        void handlePayBatch();
+                                                    }}
+                                                    disabled={isUpdating || isDelivering}
+                                                    className="text-blue-700 font-bold bg-blue-50/50"
+                                                    title="Cobra juntos todos los equipos con saldo de este lote"
+                                                >
+                                                    <DollarSign className="mr-2 h-4 w-4 text-blue-600" />
+                                                    {batchCountHint
+                                                        ? `Cobrar lote (${batchCountHint} equipos)`
+                                                        : "Cobrar lote completo"}
+                                                </DropdownMenuItem>
+                                            )}
+                                        </>
                                     )}
                             </>
                         )}
@@ -917,6 +1081,22 @@ export const ActionsCell = ({
                                 Imprimir
                             </DropdownMenuSubTrigger>
                             <DropdownMenuSubContent>
+                                {hasBatch && (
+                                    <>
+                                        <DropdownMenuItem
+                                            onSelect={() => {
+                                                void onPrintBatchCustomer();
+                                            }}
+                                            className="font-semibold text-blue-700"
+                                        >
+                                            <FileText className="mr-2 h-4 w-4 text-blue-600" />
+                                            {batchCountHint
+                                                ? `Nota del lote (${batchCountHint} equipos)`
+                                                : "Nota del lote (todos)"}
+                                        </DropdownMenuItem>
+                                        <DropdownMenuSeparator />
+                                    </>
+                                )}
                                 <DropdownMenuItem onSelect={() => onPrintAll()}>
                                     <Printer className="mr-2 h-4 w-4 text-primary" />
                                     Imprimir todo (3)
@@ -1306,6 +1486,31 @@ export const StatusCell = ({ repairJob, table }: { repairJob: RepairJob, table: 
 
 export const columns: ColumnDef<RepairJob>[] = [
   {
+    id: "select",
+    meta: { className: "w-9 pr-0" },
+    header: () => <span className="sr-only">Seleccionar</span>,
+    cell: ({ row, table }) => {
+      const job = row.original;
+      if (!isRepairPayable(job) || !job.id) return null;
+      const meta = table.options.meta as {
+        selectedRepairIds?: string[];
+        onToggleRepairSelect?: (id: string) => void;
+      } | undefined;
+      if (!meta?.onToggleRepairSelect) return null;
+      const checked = Boolean(meta.selectedRepairIds?.includes(job.id));
+      return (
+        <div className="flex items-center justify-center">
+          <Checkbox
+            checked={checked}
+            onCheckedChange={() => meta.onToggleRepairSelect?.(job.id!)}
+            aria-label={`Seleccionar orden ${job.id} para cobro múltiple`}
+            className="h-4 w-4 rounded border-slate-300 data-[state=checked]:border-blue-600 data-[state=checked]:bg-blue-600"
+          />
+        </div>
+      );
+    },
+  },
+  {
     accessorKey: "createdAt",
     meta: { className: "whitespace-nowrap" },
     header: () => <span className="whitespace-nowrap">Ingreso</span>,
@@ -1337,7 +1542,21 @@ export const columns: ColumnDef<RepairJob>[] = [
     accessorKey: "id",
     meta: { className: "whitespace-nowrap" },
     header: "ID",
-    cell: ({ row }) => <div className="font-mono text-[10px] text-muted-foreground whitespace-nowrap">{row.original.id}</div>,
+    cell: ({ row }) => {
+      const batchCount = Array.isArray(row.original.batchJobIds) && row.original.batchJobIds.length > 1
+        ? row.original.batchJobIds.length
+        : 0;
+      return (
+        <div className="flex flex-col leading-tight whitespace-nowrap">
+          <span className="font-mono text-[10px] text-muted-foreground">{row.original.id}</span>
+          {batchCount > 1 && (
+            <span className="mt-0.5 inline-flex w-fit items-center rounded bg-blue-50 px-1 py-px text-[9px] font-semibold text-blue-700 border border-blue-200/70">
+              Lote · {batchCount}
+            </span>
+          )}
+        </div>
+      );
+    },
   },
   {
     accessorKey: "customerName",

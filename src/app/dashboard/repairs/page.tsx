@@ -28,6 +28,8 @@ import { queryCache, type WithId } from '@/lib/firestore/query-cache';
 import { useFeatureFlag } from '@/lib/features';
 import { normalizeText } from '@/lib/search-index';
 import { sanitizePhoneInput } from '@/lib/phone';
+import { useToast } from "@/hooks/use-toast";
+import { buildMultiRepairPosUrl, getRepairRemaining, isRepairPayable } from "@/lib/repair-payment-allocations";
 
 const repairFilterFn: FilterFn<RepairJob> = (row, columnId, value) => {
     const term = normalizeText(String(value));
@@ -76,6 +78,8 @@ function RepairsContent() {
     const usePaged = useFeatureFlag(profile, 'pagedData');
     const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
     const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+    const [selectedRepairIds, setSelectedRepairIds] = useState<string[]>([]);
+    const { toast } = useToast();
     const { drafts, saveDraft, clearDraft, setFormOpen } = useDraftModals();
     const searchParams = useSearchParams();
     const router = useRouter();
@@ -492,6 +496,14 @@ function RepairsContent() {
                     mobileCardRender={(job, table) => <MobileRepairCard job={job} table={table} />}
                     meta={{ 
                         mutate: mutateRepairs,
+                        selectedRepairIds,
+                        onToggleRepairSelect: (repairId: string) => {
+                            setSelectedRepairIds((prev) =>
+                                prev.includes(repairId)
+                                    ? prev.filter((id) => id !== repairId)
+                                    : [...prev, repairId]
+                            );
+                        },
                         onEditRepair: (job: RepairJob) => {
                             setEditingJob(job);
                             setIsEditDialogOpen(true);
@@ -588,6 +600,63 @@ function RepairsContent() {
                     onMinimize={handleRepairMinimize}
                     suggestedIssues={topReportedIssues}
                 />
+
+                {selectedRepairIds.length > 0 && (() => {
+                    const allAvailable = repairJobs || [];
+                    const selectedJobs = selectedRepairIds
+                        .map((id) => allAvailable.find((j) => j.id === id))
+                        .filter((j): j is WithId<RepairJob> => Boolean(j && isRepairPayable(j)));
+
+                    if (selectedJobs.length === 0) return null;
+
+                    const selectedTotal = selectedJobs.reduce((sum, j) => sum + getRepairRemaining(j), 0);
+                    return (
+                        <div className="fixed inset-x-3 bottom-20 z-40 mx-auto max-w-xl md:bottom-6">
+                            <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white/95 px-4 py-2.5 shadow-xl backdrop-blur-md">
+                                <div className="min-w-0">
+                                    <p className="text-xs font-semibold text-slate-900">
+                                        {selectedJobs.length} {selectedJobs.length === 1 ? "reparación seleccionada" : "reparaciones seleccionadas"}
+                                    </p>
+                                    <p className="text-[11px] font-semibold tabular-nums text-rose-600">
+                                        Saldo total: ${selectedTotal.toFixed(2)}
+                                    </p>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-2">
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => setSelectedRepairIds([])}
+                                        className="h-9 rounded-xl px-2.5 text-xs text-slate-500 hover:text-slate-900"
+                                    >
+                                        Cancelar
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        onClick={() => {
+                                            const prepared = buildMultiRepairPosUrl(selectedJobs, user?.uid);
+                                            if (!prepared.ok) {
+                                                toast({
+                                                    variant: "destructive",
+                                                    title: prepared.title,
+                                                    description: prepared.description,
+                                                });
+                                                return;
+                                            }
+                                            setSelectedRepairIds([]);
+                                            router.push(prepared.url);
+                                        }}
+                                        className="h-9 rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 px-3.5 text-xs font-semibold text-white shadow-sm hover:opacity-95"
+                                    >
+                                        <DollarSign className="mr-1 h-3.5 w-3.5" />
+                                        Cobrar ({selectedJobs.length})
+                                    </Button>
+                                </div>
+                            </div>
+                        </div>
+                    );
+                })()}
             </main>
         </div>
     )

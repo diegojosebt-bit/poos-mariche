@@ -635,6 +635,19 @@ export function BatchCustomerTicket({ repairJobs, businessName, profile, bcvRate
                     <p className="meta-info text-[6pt] mt-1 italic">TASA REF: {appliedRate.toFixed(2)} Bs/$</p>
                 )}
             </div>
+
+            {qrSvg && (
+                <div className="tracking-qr mt-3">
+                    <div
+                        className="tracking-qr-svg"
+                        dangerouslySetInnerHTML={{ __html: qrSvg }}
+                    />
+                    <p className="tracking-qr-caption">
+                        Escanea para ver el estado de tus {repairJobs.length} equipos
+                    </p>
+                    <p className="tracking-qr-code">{first?.id}</p>
+                </div>
+            )}
         </div>
     );
 }
@@ -645,10 +658,19 @@ export const handlePrintBatchCustomerTicket = async (props: BatchRepairTicketPro
         props.profile?.showRepairQr !== false &&
         props.profile?.enableRepairs !== false;
     const ownerUid = props.ownerUid || props.profile?.uid;
-    const first = props.repairJobs[0];
+    const batchJobIds = props.repairJobs.length > 1
+        ? Array.from(new Set(props.repairJobs.map((j) => j.id).filter((id): id is string => Boolean(id))))
+        : undefined;
+    const normalizedJobs = batchJobIds && batchJobIds.length > 1
+        ? props.repairJobs.map((job) => ({
+            ...job,
+            batchJobIds: job.batchJobIds && job.batchJobIds.length >= batchJobIds.length ? job.batchJobIds : batchJobIds,
+        }))
+        : props.repairJobs;
+    const first = normalizedJobs[0];
 
     let published = false;
-    if (qrEnabled && props.repairJobs.length === 1) {
+    if (qrEnabled && normalizedJobs.length === 1) {
         published = await publishTrackingBeforePrint({
             repairJob: first,
             businessName: props.businessName,
@@ -662,20 +684,26 @@ export const handlePrintBatchCustomerTicket = async (props: BatchRepairTicketPro
             onError("No se pudo publicar el seguimiento. El ticket se imprimirá sin QR.");
         }
     } else if (qrEnabled && props.firestore && ownerUid) {
-        await Promise.all(
-            props.repairJobs.map((repairJob) =>
+        const results = await Promise.all(
+            normalizedJobs.map((repairJob) =>
                 syncPublicRepairTracking({
                     firestore: props.firestore!,
                     ownerUid,
                     profile: props.profile,
                     repairJob,
+                    bcvRate: props.bcvRate,
+                    parallelRate: props.parallelRate,
                     requireOnline: true,
                 })
             )
         );
+        published = results.some((r) => r.ok) && results[0]?.ok === true;
+        if (!published) {
+            onError("No se pudo publicar el seguimiento del lote. El ticket se imprimirá sin QR.");
+        }
     }
 
-    const qrActive = qrEnabled && props.repairJobs.length === 1 && published;
+    const qrActive = qrEnabled && published;
 
     const printViaBrowser = async () => {
         try {
@@ -687,7 +715,7 @@ export const handlePrintBatchCustomerTicket = async (props: BatchRepairTicketPro
                 onError("No se pudo generar el QR. El ticket se imprimirá sin código.");
             }
             const html = renderToString(
-                <BatchCustomerTicket {...props} qrSvg={qrSvg} />
+                <BatchCustomerTicket {...props} repairJobs={normalizedJobs} qrSvg={qrSvg} />
             );
             iframePrint(html, leftMargin);
         } catch (e: any) {
@@ -705,10 +733,13 @@ export const handlePrintBatchCustomerTicket = async (props: BatchRepairTicketPro
     const trackingUrl = trackingCode ? buildRepairTrackingUrl(trackingCode) : undefined;
     const payload = buildBatchCustomerRepairEscPosPayload({
         ...props,
+        repairJobs: normalizedJobs,
         qrEnabled: qrActive,
         qrUrl: trackingUrl,
         qrCaption: trackingUrl
-            ? `Escanea para ver el estado de tu equipo: ${trackingCode}`
+            ? normalizedJobs.length > 1
+                ? `Escanea para ver tus ${normalizedJobs.length} equipos: ${trackingCode}`
+                : `Escanea para ver el estado de tu equipo: ${trackingCode}`
             : undefined,
     });
     void printTicketDirect(payload, config)

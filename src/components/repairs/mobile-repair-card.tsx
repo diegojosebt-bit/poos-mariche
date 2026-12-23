@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 import { useDashboardStore } from "@/contexts/dashboard-context";
 import { ActionsCell, ServiceTimer } from "@/components/repairs/columns";
 import { RepairQrDialog } from "@/components/repairs/repair-qr-dialog";
+import { Checkbox } from "@/components/ui/checkbox";
+import { isRepairPayable } from "@/lib/repair-payment-allocations";
 
 type MobileRepairCardProps = {
   job: RepairJob;
@@ -94,6 +96,12 @@ export function MobileRepairCard({ job, table }: MobileRepairCardProps) {
       : "Pagado";
 
   const toggle = () => setExpanded((value) => !value);
+  const canSelectForPay = isRepairPayable(job);
+  const meta = table?.options?.meta as {
+    selectedRepairIds?: string[];
+    onToggleRepairSelect?: (id: string) => void;
+  } | undefined;
+  const isSelected = Boolean(job.id && meta?.selectedRepairIds?.includes(job.id));
 
   const createdDateLabel = (() => {
     if (!job.createdAt) return null;
@@ -129,14 +137,35 @@ export function MobileRepairCard({ job, table }: MobileRepairCardProps) {
         }}
         className="flex cursor-pointer items-start justify-between gap-3 transition-colors active:opacity-80"
       >
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-slate-900">
-            {job.customerName}
-          </p>
-          <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
-            <span className="shrink-0 font-mono">{job.id || "—"}</span>
-            <span className="truncate">{deviceLabel}</span>
-          </p>
+        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+          {canSelectForPay && meta?.onToggleRepairSelect && job.id && (
+            <div
+              className="pt-0.5 shrink-0"
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              <Checkbox
+                checked={isSelected}
+                onCheckedChange={() => meta.onToggleRepairSelect?.(job.id!)}
+                aria-label={`Seleccionar orden ${job.id} para cobro múltiple`}
+                className="h-4 w-4 rounded border-slate-300 data-[state=checked]:border-blue-600 data-[state=checked]:bg-blue-600"
+              />
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-slate-900">
+              {job.customerName}
+            </p>
+            <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+              <span className="shrink-0 font-mono">{job.id || "—"}</span>
+              {Array.isArray(job.batchJobIds) && job.batchJobIds.length > 1 && (
+                <span className="shrink-0 rounded bg-blue-50 px-1 py-px text-[9px] font-semibold text-blue-700 border border-blue-200/70">
+                  Lote · {job.batchJobIds.length}
+                </span>
+              )}
+              <span className="truncate">{deviceLabel}</span>
+            </p>
+          </div>
         </div>
 
         <div className="shrink-0 text-right">
