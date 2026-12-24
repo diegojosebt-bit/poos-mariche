@@ -113,17 +113,25 @@ SelectLabel.displayName = SelectPrimitive.Label.displayName
 
 const SelectItem = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Item>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Item>
->(({ className, children, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Item> & {
+    indicatorPosition?: "left" | "right"
+  }
+>(({ className, children, indicatorPosition = "left", ...props }, ref) => (
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex w-full cursor-pointer select-none items-center rounded-lg py-1.5 pl-8 pr-2 text-sm text-slate-700 outline-none transition-colors focus:bg-blue-50 focus:text-blue-700 data-[state=checked]:text-blue-700 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 font-medium",
+      "relative flex w-full cursor-pointer select-none items-center rounded-lg py-1.5 text-sm text-slate-700 outline-none transition-colors focus:bg-blue-50 focus:text-blue-700 data-[state=checked]:text-blue-700 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 font-medium",
+      indicatorPosition === "right" ? "pl-2.5 pr-7" : "pl-8 pr-2",
       className
     )}
     {...props}
   >
-    <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
+    <span
+      className={cn(
+        "absolute flex h-3.5 w-3.5 items-center justify-center",
+        indicatorPosition === "right" ? "right-2" : "left-2"
+      )}
+    >
       <SelectPrimitive.ItemIndicator>
         <Check className="h-3.5 w-3.5 text-blue-600" />
       </SelectPrimitive.ItemIndicator>

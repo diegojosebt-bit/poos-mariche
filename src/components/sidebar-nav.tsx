@@ -139,7 +139,7 @@ export function SidebarNav() {
             onClick={toggleSidebar}
             title={state === 'collapsed' ? 'Mostrar menú' : 'Ocultar menú'}
             aria-label={state === 'collapsed' ? 'Mostrar menú' : 'Ocultar menú'}
-            className="h-8 w-8 shrink-0 p-0 text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground group-data-[collapsible=icon]:mx-auto"
+            className="h-8 w-8 shrink-0 p-0 text-white/80 hover:bg-white/[0.09] hover:text-white group-data-[collapsible=icon]:mx-auto"
           >
             {state === 'collapsed'
               ? <PanelLeftOpen className="h-4 w-4" />
@@ -158,14 +158,14 @@ export function SidebarNav() {
                   isActive={active}
                   tooltip={{ children: item.label }}
                   className={cn(
-                    "h-10 rounded-xl px-3 transition-all font-medium",
+                    "group/nav h-10 rounded-xl px-3 transition-all font-medium",
                     active
                       ? "!bg-gradient-to-r !from-blue-600 !via-blue-500 !to-indigo-600 !text-white !shadow-md !shadow-blue-600/30 font-semibold hover:!from-blue-500 hover:!to-indigo-500 hover:!text-white"
-                      : "text-slate-300 hover:bg-white/[0.08] hover:text-white"
+                      : "text-white/85 hover:bg-white/[0.09] hover:text-white"
                   )}
                 >
                   <Link href={item.href} scroll={false} onClick={closeMobileNav}>
-                    <item.icon className={cn("transition-colors", active ? "text-white" : "text-slate-400 group-hover:text-blue-400")} />
+                    <item.icon className={cn("transition-colors", active ? "text-white" : "text-white/80 group-hover/nav:text-white")} />
                     <span>{item.label}</span>
                   </Link>
                 </SidebarMenuButton>
@@ -180,14 +180,14 @@ export function SidebarNav() {
                 isActive={pathname.startsWith('/dashboard/admin')}
                 tooltip={{ children: 'Administración' }}
                 className={cn(
-                  "h-10 rounded-xl px-3 transition-all font-medium",
+                  "group/nav h-10 rounded-xl px-3 transition-all font-medium",
                   pathname.startsWith('/dashboard/admin')
-                    ? "!bg-gradient-to-r !from-blue-600 !via-blue-500 !to-indigo-600 !text-white !shadow-md !shadow-blue-600/30 font-semibold"
-                    : "text-emerald-400 hover:bg-emerald-500/10 hover:text-emerald-300"
+                    ? "!bg-gradient-to-r !from-blue-600 !via-blue-500 !to-indigo-600 !text-white !shadow-md !shadow-blue-600/30 font-semibold hover:!from-blue-500 hover:!to-indigo-500 hover:!text-white"
+                    : "text-white/85 hover:bg-white/[0.09] hover:text-white"
                 )}
               >
                 <Link href="/dashboard/admin" scroll={false} onClick={closeMobileNav}>
-                  <ShieldCheck className={cn(pathname.startsWith('/dashboard/admin') ? "text-white" : "text-emerald-400")} />
+                  <ShieldCheck className={cn("transition-colors", pathname.startsWith('/dashboard/admin') ? "text-white" : "text-white/80 group-hover/nav:text-white")} />
                   <span>Administración</span>
                 </Link>
               </SidebarMenuButton>
@@ -221,14 +221,14 @@ export function SidebarNav() {
                     tooltip={{children: 'Configuración'}} 
                     isActive={pathname === '/dashboard/settings'}
                     className={cn(
-                      "h-10 rounded-xl px-3 transition-all font-medium",
+                      "group/nav h-10 rounded-xl px-3 transition-all font-medium",
                       pathname === '/dashboard/settings'
-                        ? "!bg-gradient-to-r !from-blue-600 !via-blue-500 !to-indigo-600 !text-white !shadow-md !shadow-blue-600/30 font-semibold hover:!text-white"
-                        : "text-slate-300 hover:bg-white/[0.08] hover:text-white"
+                        ? "!bg-gradient-to-r !from-blue-600 !via-blue-500 !to-indigo-600 !text-white !shadow-md !shadow-blue-600/30 font-semibold hover:!from-blue-500 hover:!to-indigo-500 hover:!text-white"
+                        : "text-white/85 hover:bg-white/[0.09] hover:text-white"
                     )}
                   >
                       <Link href="/dashboard/settings" scroll={false} onClick={closeMobileNav}>
-                          <Settings className={cn(pathname === '/dashboard/settings' ? "text-white" : "text-slate-400 group-hover:text-blue-400")} />
+                          <Settings className={cn("transition-colors", pathname === '/dashboard/settings' ? "text-white" : "text-white/80 group-hover/nav:text-white")} />
                           <span className="truncate group-data-[collapsible=icon]:hidden">Configuración</span>
                       </Link>
                   </SidebarMenuButton>

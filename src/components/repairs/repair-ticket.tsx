@@ -65,7 +65,16 @@ export function CustomerTicket({ repairJob, businessName, profile, bcvRate = 1, 
                     />
                 )}
                 <h3 className="business-title bold-header" style={{ fontSize: '12pt' }}>{businessName || 'COBRANZA ONLINE'}</h3>
-                <p className="ticket-type mt-1 bold-header" style={{ fontSize: '10pt' }}>ORDEN DE REPARACIÓN</p>
+                {profile?.businessRIF && (
+                    <p className="meta-info text-[7pt] font-bold">RIF: {profile.businessRIF}</p>
+                )}
+                {profile?.businessAddress && (
+                    <p className="meta-info text-[7pt] leading-tight">{profile.businessAddress}</p>
+                )}
+                {profile?.businessPhone && (
+                    <p className="meta-info text-[7pt]">Tel: {formatPhoneDisplay(profile.businessPhone)}</p>
+                )}
+                <p className="ticket-type mt-1.5 bold-header" style={{ fontSize: '8pt' }}>ORDEN DE REPARACIÓN</p>
                 <p className="meta-info">{repairJob.id}</p>
                 <p className="meta-info">Fecha: {fecha}</p>
             </div>
@@ -555,7 +564,16 @@ export function BatchCustomerTicket({ repairJobs, businessName, profile, bcvRate
                     />
                 )}
                 <h3 className="business-title bold-header" style={{ fontSize: '12pt' }}>{businessName || 'COBRANZA ONLINE'}</h3>
-                <p className="ticket-type mt-1 bold-header" style={{ fontSize: '10pt' }}>ORDEN DE REPARACIÓN</p>
+                {profile?.businessRIF && (
+                    <p className="meta-info text-[7pt] font-bold">RIF: {profile.businessRIF}</p>
+                )}
+                {profile?.businessAddress && (
+                    <p className="meta-info text-[7pt] leading-tight">{profile.businessAddress}</p>
+                )}
+                {profile?.businessPhone && (
+                    <p className="meta-info text-[7pt]">Tel: {formatPhoneDisplay(profile.businessPhone)}</p>
+                )}
+                <p className="ticket-type mt-1.5 bold-header" style={{ fontSize: '8pt' }}>ORDEN DE REPARACIÓN</p>
                 <p className="meta-info bold-header">{repairJobs.length} EQUIPOS REGISTRADOS</p>
                 <p className="meta-info">Fecha: {fecha}</p>
             </div>

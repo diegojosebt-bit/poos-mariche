@@ -602,15 +602,12 @@ function encodeSingleTicket(
     }
   }
 
-  // Título del comprobante
+  // Título del comprobante (negrita tamaño normal para no competir con el nombre del negocio)
   builder.bold(true);
-  if (useLargeHeaders) {
-    builder.charScale('doubleHeight');
-  }
   for (const l of wrapTextLines(payload.title.toUpperCase(), cols)) {
     builder.line(l);
   }
-  builder.charScale('normal').bold(false);
+  builder.bold(false);
 
   if (payload.subtitle) {
     for (const l of wrapTextLines(payload.subtitle, cols)) {
@@ -1443,12 +1440,24 @@ export function buildCustomerRepairEscPosPayload(props: {
           ? `Escanea para ver el estado de tu equipo: ${repairJob.id}`
           : undefined);
 
+  const businessMeta: string[] = [];
+  if (profile?.businessRIF) {
+    businessMeta.push(`RIF: ${profile.businessRIF}`);
+  }
+  if (profile?.businessAddress) {
+    businessMeta.push(profile.businessAddress);
+  }
+  if (profile?.businessPhone) {
+    businessMeta.push(`Tel: ${formatPhoneDisplay(profile.businessPhone)}`);
+  }
+
   return {
     logoUrl:
       profile?.showTicketLogo && profile?.ticketLogoUrl
         ? profile.ticketLogoUrl
         : undefined,
     businessName: businessName || 'COBRANZA ONLINE',
+    businessMeta,
     title: 'ORDEN DE REPARACION',
     subtitle: repairJob.id,
     dateLine: fecha,
@@ -1688,12 +1697,24 @@ export function buildBatchCustomerRepairEscPosPayload(props: {
           ? `Escanea para ver tus ${repairJobs.length} equipos: ${first.id}`
           : undefined);
 
+  const businessMeta: string[] = [];
+  if (profile?.businessRIF) {
+    businessMeta.push(`RIF: ${profile.businessRIF}`);
+  }
+  if (profile?.businessAddress) {
+    businessMeta.push(profile.businessAddress);
+  }
+  if (profile?.businessPhone) {
+    businessMeta.push(`Tel: ${formatPhoneDisplay(profile.businessPhone)}`);
+  }
+
   return {
     logoUrl:
       profile?.showTicketLogo && profile?.ticketLogoUrl
         ? profile.ticketLogoUrl
         : undefined,
     businessName: businessName || 'COBRANZA ONLINE',
+    businessMeta,
     title: 'ORDEN DE REPARACION',
     subtitle: `${repairJobs.length} EQUIPOS REGISTRADOS`,
     dateLine: fecha,

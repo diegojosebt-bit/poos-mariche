@@ -36,7 +36,6 @@ import {
     PUBLIC_BUSINESS_PAYMENT_COLLECTION,
     buildPublicBusinessPaymentPayload,
 } from "@/lib/repair-tracking";
-import { BUSINESS_RUBROS, getBusinessRubro } from "@/lib/business-rubros";
 import { CashiersManager } from "@/components/settings/cashiers-manager";
 import { PrinterSettingsCard } from "@/components/settings/printer-settings-card";
 import { LegalSettingsSection } from "@/components/settings/legal-settings-section";
@@ -67,7 +66,6 @@ const settingsSchema = z.object({
 
 const profileSchema = z.object({
     businessName: z.string().min(2, "Mínimo 2 caracteres"),
-    businessType: z.string().default("retail_general"),
     businessAddress: z.string().optional(),
     businessRIF: z.string().optional(),
     businessPhone: z.string().optional()
@@ -259,7 +257,6 @@ function SettingsContent() {
         resolver: zodResolver(profileSchema),
         defaultValues: {
             businessName: "",
-            businessType: "retail_general",
             businessAddress: "",
             businessRIF: "",
             businessPhone: "",
@@ -301,7 +298,6 @@ function SettingsContent() {
         if (profile) {
             profileForm.reset({
                 businessName: profile.businessName || "",
-                businessType: getBusinessRubro(profile.businessType).id,
                 businessAddress: profile.businessAddress || "",
                 businessRIF: profile.businessRIF || "",
                 businessPhone: profile.businessPhone || "",
@@ -556,7 +552,6 @@ function SettingsContent() {
     };
 
     const currentLogoUrl = profileForm.watch("ticketLogoUrl");
-    const selectedBusinessRubro = getBusinessRubro(profileForm.watch("businessType"));
     const watchedBcvRate = Number(settingsForm.watch("bcvRate") || 0);
     const watchedAutoUpdateBcv = Boolean(settingsForm.watch("autoUpdateBcv"));
     const isBusinessDirty = profileForm.formState.isDirty || settingsForm.formState.isDirty;
@@ -654,40 +649,7 @@ function SettingsContent() {
                                 title="Datos del negocio"
                                 subtitle="Identificación comercial impresa en tus comprobantes"
                             >
-                                <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
-                                    <FormField
-                                        control={profileForm.control}
-                                        name="businessType"
-                                        render={({ field }) => (
-                                            <FormItem className="space-y-1">
-                                                <FormLabel className="text-xs font-medium text-slate-600">
-                                                    Tipo de negocio / Rubro
-                                                </FormLabel>
-                                                <FormControl>
-                                                    <select
-                                                        {...field}
-                                                        onChange={(event) => {
-                                                            const rubro = getBusinessRubro(event.target.value);
-                                                            field.onChange(rubro.id);
-                                                        }}
-                                                        className={cn(
-                                                            SETTINGS_INPUT_CLASS,
-                                                            "w-full border px-3 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                                        )}
-                                                    >
-                                                        {BUSINESS_RUBROS.map((rubro) => (
-                                                            <option key={rubro.id} value={rubro.id}>
-                                                                {rubro.label}
-                                                            </option>
-                                                        ))}
-                                                    </select>
-                                                </FormControl>
-                                                <p className="text-[11px] leading-snug text-slate-500 truncate" title={selectedBusinessRubro.mode}>
-                                                    {selectedBusinessRubro.mode}
-                                                </p>
-                                            </FormItem>
-                                        )}
-                                    />
+                                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                                     <FormField
                                         control={profileForm.control}
                                         name="businessName"
@@ -752,7 +714,7 @@ function SettingsContent() {
                                         control={profileForm.control}
                                         name="businessAddress"
                                         render={({ field }) => (
-                                            <FormItem className="space-y-1 md:col-span-2">
+                                            <FormItem className="space-y-1">
                                                     <FormLabel className="text-xs font-medium text-slate-600">
                                                         Dirección / Ubicación
                                                     </FormLabel>
