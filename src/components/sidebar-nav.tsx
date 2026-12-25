@@ -3,15 +3,15 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Package,
+  Boxes,
   Wrench,
-  ShoppingCart,
-  BarChart2,
-  Settings,
+  ShoppingBag,
+  BarChart3,
+  SlidersHorizontal,
   ShieldCheck,
   Lock,
-  Receipt,
-  TrendingUp,
+  ReceiptText,
+  LineChart,
   HandCoins,
   PanelLeftClose,
   PanelLeftOpen
@@ -44,13 +44,13 @@ type NavItem = {
 };
 
 const navItems: NavItem[] = [
-  { href: '/dashboard/pos', icon: ShoppingCart, label: 'Punto de Venta', module: 'pos' },
-  { href: '/dashboard/inventory', icon: Package, label: 'Inventario', module: 'inventory' },
+  { href: '/dashboard/pos', icon: ShoppingBag, label: 'Punto de Venta', module: 'pos' },
+  { href: '/dashboard/inventory', icon: Boxes, label: 'Inventario', module: 'inventory' },
   { href: '/dashboard/repairs', icon: Wrench, label: 'Reparaciones', module: 'repairs' },
-  { href: '/dashboard/expenses', icon: Receipt, label: 'Gastos / Egresos', module: 'expenses' },
+  { href: '/dashboard/expenses', icon: ReceiptText, label: 'Gastos / Egresos', module: 'expenses' },
   { href: '/dashboard/fiados', icon: HandCoins, label: 'Fiados / Créditos', module: 'fiados' },
-  { href: '/dashboard/reports', icon: BarChart2, label: 'Reportes', module: 'reports' },
-  { href: '/dashboard/analysis', icon: TrendingUp, label: 'Análisis de Negocio', module: 'analysis' },
+  { href: '/dashboard/reports', icon: BarChart3, label: 'Reportes', module: 'reports' },
+  { href: '/dashboard/analysis', icon: LineChart, label: 'Análisis de Negocio', module: 'analysis' },
 ];
 
 export function SidebarNav() {
@@ -122,15 +122,15 @@ export function SidebarNav() {
   });
 
   return (
-    <Sidebar collapsible="icon">
-      <SidebarHeader className="flex h-16 shrink-0 flex-row items-center border-b border-blue-900/30 px-4 py-0 group-data-[collapsible=icon]:px-2">
+    <Sidebar collapsible="icon" className="border-r border-white/[0.06] bg-[#161622]">
+      <SidebarHeader className="flex h-16 shrink-0 flex-row items-center border-b border-white/[0.06] px-4 py-0 group-data-[collapsible=icon]:px-2">
         <div className="flex h-full w-full items-center justify-between gap-2 group-data-[collapsible=icon]:gap-0">
           <Link
             href="/dashboard/pos"
             scroll={false}
             className="flex min-w-0 items-center gap-2 overflow-hidden opacity-100 transition-[width,opacity] duration-200 ease-out group-data-[collapsible=icon]:w-0 group-data-[collapsible=icon]:opacity-0"
           >
-              <BrandLockup size="sm" className="text-sidebar-foreground" />
+              <BrandLockup size="sm" className="text-white" />
           </Link>
           <Button
             type="button"
@@ -139,16 +139,16 @@ export function SidebarNav() {
             onClick={toggleSidebar}
             title={state === 'collapsed' ? 'Mostrar menú' : 'Ocultar menú'}
             aria-label={state === 'collapsed' ? 'Mostrar menú' : 'Ocultar menú'}
-            className="h-8 w-8 shrink-0 p-0 text-white/80 hover:bg-white/[0.09] hover:text-white group-data-[collapsible=icon]:mx-auto"
+            className="h-8 w-8 shrink-0 p-0 text-[#B4B4C6] hover:bg-white/[0.11] hover:text-white group-data-[collapsible=icon]:mx-auto"
           >
             {state === 'collapsed'
-              ? <PanelLeftOpen className="h-4 w-4" />
-              : <PanelLeftClose className="h-4 w-4" />}
+              ? <PanelLeftOpen className="h-4 w-4" strokeWidth={1.6} />
+              : <PanelLeftClose className="h-4 w-4" strokeWidth={1.6} />}
           </Button>
         </div>
       </SidebarHeader>
       <SidebarContent className="mt-1 px-3 py-3 transition-[padding] duration-200 ease-out group-data-[collapsible=icon]:px-2">
-        <SidebarMenu className="gap-1.5">
+        <SidebarMenu className="gap-1">
           {filteredNavItems.map((item) => {
             const active = pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href));
             return (
@@ -158,14 +158,20 @@ export function SidebarNav() {
                   isActive={active}
                   tooltip={{ children: item.label }}
                   className={cn(
-                    "group/nav h-10 rounded-xl px-3 transition-all font-medium",
+                    "group/nav h-10 rounded-full px-3.5 transition-colors duration-150 font-medium",
                     active
-                      ? "!bg-gradient-to-r !from-blue-600 !via-blue-500 !to-indigo-600 !text-white !shadow-md !shadow-blue-600/30 font-semibold hover:!from-blue-500 hover:!to-indigo-500 hover:!text-white"
-                      : "text-white/85 hover:bg-white/[0.09] hover:text-white"
+                      ? "!bg-white/[0.16] !text-white !shadow-none hover:!bg-white/[0.20] hover:!text-white"
+                      : "text-[#B4B4C6] hover:bg-white/[0.10] hover:text-white"
                   )}
                 >
                   <Link href={item.href} scroll={false} onClick={closeMobileNav}>
-                    <item.icon className={cn("transition-colors", active ? "text-white" : "text-white/80 group-hover/nav:text-white")} />
+                    <item.icon
+                      strokeWidth={1.6}
+                      className={cn(
+                        "transition-colors duration-150",
+                        active ? "text-white" : "text-[#B4B4C6] group-hover/nav:text-white"
+                      )}
+                    />
                     <span>{item.label}</span>
                   </Link>
                 </SidebarMenuButton>
@@ -180,14 +186,20 @@ export function SidebarNav() {
                 isActive={pathname.startsWith('/dashboard/admin')}
                 tooltip={{ children: 'Administración' }}
                 className={cn(
-                  "group/nav h-10 rounded-xl px-3 transition-all font-medium",
+                  "group/nav h-10 rounded-full px-3.5 transition-colors duration-150 font-medium",
                   pathname.startsWith('/dashboard/admin')
-                    ? "!bg-gradient-to-r !from-blue-600 !via-blue-500 !to-indigo-600 !text-white !shadow-md !shadow-blue-600/30 font-semibold hover:!from-blue-500 hover:!to-indigo-500 hover:!text-white"
-                    : "text-white/85 hover:bg-white/[0.09] hover:text-white"
+                    ? "!bg-white/[0.16] !text-white !shadow-none hover:!bg-white/[0.20] hover:!text-white"
+                    : "text-[#B4B4C6] hover:bg-white/[0.10] hover:text-white"
                 )}
               >
                 <Link href="/dashboard/admin" scroll={false} onClick={closeMobileNav}>
-                  <ShieldCheck className={cn("transition-colors", pathname.startsWith('/dashboard/admin') ? "text-white" : "text-white/80 group-hover/nav:text-white")} />
+                  <ShieldCheck
+                    strokeWidth={1.6}
+                    className={cn(
+                      "transition-colors duration-150",
+                      pathname.startsWith('/dashboard/admin') ? "text-white" : "text-[#B4B4C6] group-hover/nav:text-white"
+                    )}
+                  />
                   <span>Administración</span>
                 </Link>
               </SidebarMenuButton>
@@ -196,7 +208,7 @@ export function SidebarNav() {
         </SidebarMenu>
       </SidebarContent>
       <SidebarFooter className='mt-auto p-3.5 group-data-[collapsible=icon]:p-2 space-y-2'>
-        <Separator className="my-1 bg-slate-800/80"/>
+        <Separator className="my-1 bg-white/[0.08]"/>
 
         {!cashierMode && profile?.isPinRequired === true && isSecurityUnlocked && (
           <SidebarMenu>
@@ -204,9 +216,9 @@ export function SidebarNav() {
               <SidebarMenuButton 
                 onClick={handleLockManager}
                 tooltip={{ children: 'Bloquear Modo Gerente' }}
-                className="bg-red-500/10 text-red-400 hover:bg-red-600 hover:text-white font-semibold transition-all border border-red-500/20 h-10 px-3 rounded-xl"
+                className="bg-rose-500/15 text-rose-200 hover:bg-rose-500/25 hover:text-white font-medium transition-colors border border-rose-400/20 h-10 px-3.5 rounded-full"
               >
-                <Lock className="w-4 h-4 shrink-0 text-red-400 group-hover:text-white" />
+                <Lock className="w-4 h-4 shrink-0 text-rose-200" strokeWidth={1.6} />
                 <span className="truncate group-data-[collapsible=icon]:hidden">Bloquear Modo Gerente</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
@@ -221,14 +233,20 @@ export function SidebarNav() {
                     tooltip={{children: 'Configuración'}} 
                     isActive={pathname === '/dashboard/settings'}
                     className={cn(
-                      "group/nav h-10 rounded-xl px-3 transition-all font-medium",
+                      "group/nav h-10 rounded-full px-3.5 transition-colors duration-150 font-medium",
                       pathname === '/dashboard/settings'
-                        ? "!bg-gradient-to-r !from-blue-600 !via-blue-500 !to-indigo-600 !text-white !shadow-md !shadow-blue-600/30 font-semibold hover:!from-blue-500 hover:!to-indigo-500 hover:!text-white"
-                        : "text-white/85 hover:bg-white/[0.09] hover:text-white"
+                        ? "!bg-white/[0.16] !text-white !shadow-none hover:!bg-white/[0.20] hover:!text-white"
+                        : "text-[#B4B4C6] hover:bg-white/[0.10] hover:text-white"
                     )}
                   >
                       <Link href="/dashboard/settings" scroll={false} onClick={closeMobileNav}>
-                          <Settings className={cn("transition-colors", pathname === '/dashboard/settings' ? "text-white" : "text-white/80 group-hover/nav:text-white")} />
+                          <SlidersHorizontal
+                            strokeWidth={1.6}
+                            className={cn(
+                              "transition-colors duration-150",
+                              pathname === '/dashboard/settings' ? "text-white" : "text-[#B4B4C6] group-hover/nav:text-white"
+                            )}
+                          />
                           <span className="truncate group-data-[collapsible=icon]:hidden">Configuración</span>
                       </Link>
                   </SidebarMenuButton>

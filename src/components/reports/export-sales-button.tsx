@@ -26,18 +26,22 @@ type ExportSalesButtonProps = {
   products: Product[];
   repairJobs: RepairJob[];
   fiados: Fiado[];
+  dateRange?: DateRange;
+  compact?: boolean;
 };
 
 const MAX_DAYS = 31;
 const MAX_DOCS = 2000;
 const PAGE_SIZE = 200;
 
-export function ExportSalesButton({ products, repairJobs, fiados }: ExportSalesButtonProps) {
+export function ExportSalesButton({ products, repairJobs, fiados, dateRange, compact = false }: ExportSalesButtonProps) {
   const isMobile = useIsMobile();
-  const [date, setDate] = useState<DateRange | undefined>({
+  const [internalDate, setInternalDate] = useState<DateRange | undefined>({
     from: subDays(new Date(), 6),
     to: new Date(),
   });
+  const date = dateRange !== undefined ? dateRange : internalDate;
+  const setDate = setInternalDate;
   const [isExporting, setIsExporting] = useState(false);
   const { toast } = useToast();
   const { firestore, user } = useFirebase();
@@ -354,6 +358,22 @@ export function ExportSalesButton({ products, repairJobs, fiados }: ExportSalesB
       setIsExporting(false);
     }
   };
+
+  if (compact) {
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={handleExport}
+        disabled={!date?.from || isExporting}
+        className="h-9 shrink-0 gap-1.5 rounded-xl border-[#E5E7EB] bg-white px-3 text-xs font-medium text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-slate-900"
+        title="Exportar ventas del periodo a Excel"
+      >
+        <FileDown className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+        <span>{isExporting ? 'Generando…' : 'Excel'}</span>
+      </Button>
+    );
+  }
 
   return (
     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">

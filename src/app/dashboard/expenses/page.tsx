@@ -216,25 +216,55 @@ function ExpensesContent() {
     };
 
     return (
-        <div className="flex-1 bg-slate-100/70 min-h-0">
-            <main className="mx-auto flex w-full max-w-7xl flex-col gap-5 p-3 sm:p-6">
-                {/* Encabezado ejecutivo integrado */}
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-200/80 bg-rose-50 text-rose-600 shadow-sm">
-                            <Receipt className="h-5 w-5" />
+        <div className="flex-1 bg-[#F4F6FA] min-h-0">
+            <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-3.5 pt-5 pb-6 sm:px-7 sm:pt-7 sm:pb-8">
+                {/* KPIs compactos del periodo y acciones en una sola fila alineada */}
+                <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
+                        <div className="col-span-2 sm:col-span-1 flex items-center justify-between gap-3 rounded-xl border border-rose-200/80 bg-white px-3 py-2 shadow-sm sm:min-w-[205px]">
+                            <div className="flex min-w-0 items-center gap-2">
+                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
+                                    <ArrowDownCircle className="h-3.5 w-3.5" />
+                                </span>
+                                <div className="min-w-0 leading-tight">
+                                    <p className="truncate text-[11px] font-medium text-slate-600">Total gastos</p>
+                                    <p className="text-[10px] text-slate-400">Ref. USD</p>
+                                </div>
+                            </div>
+                            <span className="text-sm sm:text-base font-semibold tracking-tight tabular-nums text-rose-600 shrink-0">
+                                ${formatCurrency(stats.totalUSD)}
+                            </span>
                         </div>
-                        <div className="min-w-0">
-                            <h1 className="truncate text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
-                                Gastos y Egresos
-                            </h1>
-                            <p className="text-xs text-slate-500">
-                                Control de salidas operativas, compras y retiros
-                            </p>
+
+                        <div className="flex items-center justify-between gap-2.5 rounded-xl border border-slate-200/90 bg-white px-3 py-2 shadow-sm sm:min-w-[170px]">
+                            <div className="flex min-w-0 items-center gap-2">
+                                <span className="hidden sm:flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+                                    <DollarSign className="h-3.5 w-3.5" />
+                                </span>
+                                <span className="truncate text-xs font-medium text-slate-600">En USD</span>
+                            </div>
+                            <span className="text-sm font-semibold tabular-nums text-slate-900 shrink-0">
+                                ${formatCurrency(stats.usd)}
+                            </span>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2.5 rounded-xl border border-slate-200/90 bg-white px-3 py-2 shadow-sm sm:min-w-[195px]">
+                            <div className="flex min-w-0 items-center gap-2">
+                                <span className="hidden sm:flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                                    <Landmark className="h-3.5 w-3.5" />
+                                </span>
+                                <div className="min-w-0 leading-tight">
+                                    <p className="truncate text-xs font-medium text-slate-600">En Bs</p>
+                                    <p className="text-[10px] text-slate-400 tabular-nums">≈ ${formatCurrency(convert(stats.bs, 'Bs', 'USD'))}</p>
+                                </div>
+                            </div>
+                            <span className="text-sm font-semibold tabular-nums text-emerald-700 shrink-0">
+                                Bs {formatCurrency(stats.bs)}
+                            </span>
                         </div>
                     </div>
 
-                    <div className="flex w-full items-center gap-2 sm:w-auto">
+                    <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">
                         <Popover>
                             <PopoverTrigger asChild>
                                 <Button
@@ -269,51 +299,6 @@ function ExpensesContent() {
                                 <span>Registrar Gasto</span>
                             </Button>
                         </AddExpenseDialog>
-                    </div>
-                </div>
-
-                {/* KPIs compactos del periodo */}
-                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
-                    <div className="col-span-2 sm:col-span-1 flex items-center justify-between gap-3 rounded-xl border border-rose-200/80 bg-white px-3 py-2 shadow-sm sm:min-w-[210px]">
-                        <div className="flex min-w-0 items-center gap-2">
-                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
-                                <ArrowDownCircle className="h-3.5 w-3.5" />
-                            </span>
-                            <div className="min-w-0 leading-tight">
-                                <p className="truncate text-[11px] font-medium text-slate-600">Total gastos</p>
-                                <p className="text-[10px] text-slate-400">Ref. USD</p>
-                            </div>
-                        </div>
-                        <span className="text-sm sm:text-base font-semibold tracking-tight tabular-nums text-rose-600 shrink-0">
-                            ${formatCurrency(stats.totalUSD)}
-                        </span>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2.5 rounded-xl border border-slate-200/90 bg-white px-3 py-2 shadow-sm sm:min-w-[180px]">
-                        <div className="flex min-w-0 items-center gap-2">
-                            <span className="hidden sm:flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-                                <DollarSign className="h-3.5 w-3.5" />
-                            </span>
-                            <span className="truncate text-xs font-medium text-slate-600">En USD</span>
-                        </div>
-                        <span className="text-sm font-semibold tabular-nums text-slate-900 shrink-0">
-                            ${formatCurrency(stats.usd)}
-                        </span>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2.5 rounded-xl border border-slate-200/90 bg-white px-3 py-2 shadow-sm sm:min-w-[205px]">
-                        <div className="flex min-w-0 items-center gap-2">
-                            <span className="hidden sm:flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-                                <Landmark className="h-3.5 w-3.5" />
-                            </span>
-                            <div className="min-w-0 leading-tight">
-                                <p className="truncate text-xs font-medium text-slate-600">En Bs</p>
-                                <p className="text-[10px] text-slate-400 tabular-nums">≈ ${formatCurrency(convert(stats.bs, 'Bs', 'USD'))}</p>
-                            </div>
-                        </div>
-                        <span className="text-sm font-semibold tabular-nums text-emerald-700 shrink-0">
-                            Bs {formatCurrency(stats.bs)}
-                        </span>
                     </div>
                 </div>
 

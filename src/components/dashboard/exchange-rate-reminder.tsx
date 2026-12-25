@@ -1,7 +1,7 @@
 "use client";
 
 import { useCurrency } from "@/hooks/use-currency";
-import { Loader2, RefreshCw, RotateCcw, Wifi, WifiOff, Download, LogOut, User, ChevronDown, Users, Lock, Landmark, TrendingUp } from "lucide-react";
+import { Loader2, RefreshCw, RotateCcw, Wifi, WifiOff, MonitorDown, Smartphone, LogOut, User, ChevronDown, Users, Lock, Landmark, TrendingUp } from "lucide-react";
 import { hasCashierSystemActive } from "@/lib/cashiers";
 import { getOrCreateDeviceId, SESSION_KEY } from "@/lib/device-session";
 import { usePwaInstall } from "@/contexts/pwa-install-context";
@@ -371,7 +371,7 @@ export function ExchangeRateReminder() {
     return (
         <div className="sticky top-0 z-[40] border-b border-slate-200/90 bg-white/95 backdrop-blur-md text-slate-800 shadow-2xs pt-safe">
             {/* ---------- Móvil: barra compacta con chips uniformes (h-8, sin iconos para dar espacio a En Espera) ---------- */}
-            <div className="flex h-12 items-center gap-1.5 px-3 md:hidden">
+            <div className="flex h-14 items-center gap-2 px-3.5 py-2 md:hidden">
                 <button
                     type="button"
                     onClick={handleReloadRate}
@@ -386,8 +386,11 @@ export function ExchangeRateReminder() {
                     <RefreshCw className={cn("h-3 w-3 text-emerald-600", isUpdating && "animate-spin")} />
                 </button>
 
-                <div className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-blue-200/90 bg-gradient-to-r from-blue-50/90 via-white to-white px-2 shadow-xs">
-                    <span className="text-[10px] font-semibold text-blue-700">PAR</span>
+                <div
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-blue-200/90 bg-gradient-to-r from-blue-50/90 via-white to-white px-2 shadow-xs"
+                    title="Tasa de reposición"
+                >
+                    <TrendingUp className="h-3.5 w-3.5 text-blue-600 shrink-0" strokeWidth={2} />
                     <span className="text-xs font-bold leading-none tabular-nums text-slate-900">
                         {parallelRate.toFixed(2)}
                     </span>
@@ -414,9 +417,9 @@ export function ExchangeRateReminder() {
                             onClick={handleInstallClick}
                             aria-label="Instalar aplicación"
                             title="Instalar Cobranza Online"
-                            className="flex h-8 w-8 items-center justify-center rounded-xl text-white bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 shadow-sm transition-all"
+                            className="flex h-7 w-7 items-center justify-center rounded-full border border-emerald-200/90 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800 shadow-2xs transition-all active:scale-95"
                         >
-                            <Download className="h-4 w-4" />
+                            <Smartphone className="h-3.5 w-3.5" strokeWidth={1.9} />
                         </button>
                     )}
 
@@ -437,7 +440,7 @@ export function ExchangeRateReminder() {
             </div>
 
             {/* ---------- Escritorio: barra financiera uniforme 2026 (h-9 en todos los items) ---------- */}
-            <div className="hidden h-14 px-4 md:flex md:items-center md:justify-between gap-3">
+            <div className="hidden h-16 px-6 py-2.5 lg:px-7 md:flex md:items-center md:justify-between gap-4">
                 <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
                     <div className={cn(
                         "inline-flex h-9 items-center gap-1.5 pl-1.5 pr-2 xl:pr-3 rounded-xl border text-xs font-semibold shadow-xs transition-colors shrink-0",
@@ -485,14 +488,13 @@ export function ExchangeRateReminder() {
                         </Button>
                     </div>
 
-                    {/* Widget Tasa Paralelo (h-9 con badge de icono azul) */}
-                    <div className="inline-flex h-9 items-center gap-1.5 sm:gap-2 rounded-xl border border-blue-200/90 bg-gradient-to-r from-blue-50/90 via-white to-white pl-1.5 pr-2.5 shadow-xs transition-colors hover:border-blue-300 shrink-0">
+                    {/* Widget Tasa de reposición (solo icono y monto) */}
+                    <div
+                        className="inline-flex h-9 items-center gap-2 rounded-xl border border-blue-200/90 bg-gradient-to-r from-blue-50/90 via-white to-white pl-1.5 pr-2.5 shadow-xs transition-colors hover:border-blue-300 shrink-0"
+                        title="Tasa de reposición"
+                    >
                         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-2xs">
                             <TrendingUp className="h-3.5 w-3.5" />
-                        </span>
-                        <span className="text-[11px] font-semibold tracking-tight text-blue-700">
-                            <span className="hidden xl:inline">Paralelo</span>
-                            <span className="xl:hidden">Par.</span>
                         </span>
                         <div className="flex items-baseline gap-1">
                             <span className="text-[13px] font-bold tabular-nums text-slate-900">
@@ -501,23 +503,10 @@ export function ExchangeRateReminder() {
                             <span className="text-[11px] font-medium text-blue-700/80">Bs</span>
                         </div>
                     </div>
-
-                    {shouldShowInstall && (
-                        <Button 
-                            variant="default" 
-                            size="sm" 
-                            onClick={handleInstallClick}
-                            className="h-9 px-2.5 text-xs font-semibold bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white rounded-xl shadow-sm shadow-emerald-500/20 shrink-0"
-                            title="Instalar Cobranza Online"
-                        >
-                            <Download className="mr-1.5 h-3.5 w-3.5" />
-                            Instalar
-                        </Button>
-                    )}
                 </div>
 
-                {/* Right: Acciones contextuales unificadas (POS) + Cuenta */}
-                <div className="ml-auto flex shrink-0 items-center gap-2.5">
+                {/* Right: Acciones contextuales unificadas (POS) + Instalar + Cuenta */}
+                <div className="ml-auto flex shrink-0 items-center gap-2">
                     {isUpdating && (
                         <div className="text-blue-700 animate-pulse text-xs font-semibold flex items-center gap-1.5 bg-blue-50 px-2.5 py-1 rounded-full border border-blue-200">
                             <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" /> Actualizando...
@@ -530,6 +519,19 @@ export function ExchangeRateReminder() {
                         ref={setDesktopTopBarHost} 
                         className="flex items-center gap-2 shrink-0 empty:hidden" 
                     />
+
+                    {shouldShowInstall && (
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={handleInstallClick}
+                            className="h-8 gap-1.5 rounded-full border-emerald-200/90 bg-emerald-50/90 px-2.5 text-[11px] font-semibold text-emerald-700 shadow-2xs hover:border-emerald-300 hover:bg-emerald-100 hover:text-emerald-800 shrink-0"
+                            title="Instalar Cobranza Online"
+                        >
+                            <MonitorDown className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} />
+                            <span>Instalar</span>
+                        </Button>
+                    )}
 
                     <AccountMenu
                         email={profile?.email || user?.email}

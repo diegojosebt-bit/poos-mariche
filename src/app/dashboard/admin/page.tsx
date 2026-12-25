@@ -1041,25 +1041,44 @@ function AdminContent() {
     ];
 
     return (
-        <div className="min-h-0 flex-1 bg-slate-100/70">
-            <main className="mx-auto flex w-full max-w-7xl flex-col gap-5 p-3 sm:p-6">
-                {/* Encabezado ejecutivo integrado */}
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-200/80 bg-blue-50 text-blue-600 shadow-sm">
-                            <ShieldCheck className="h-5 w-5" />
-                        </div>
-                        <div className="min-w-0">
-                            <h1 className="truncate text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
-                                Administración Central
-                            </h1>
-                            <p className="text-xs text-slate-500">
-                                Licencias, accesos, módulos activos y comunicados globales
-                            </p>
-                        </div>
+        <div className="min-h-0 flex-1 bg-[#F4F6FA]">
+            <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-3.5 pt-5 pb-6 sm:px-7 sm:pt-7 sm:pb-8">
+                {/* Franja compacta de KPIs interactivos y sincronizar en una sola fila */}
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+                        {kpiPills.map((pill) => {
+                            const Icon = pill.icon;
+                            const isSelected = statusFilter === pill.id;
+                            return (
+                                <button
+                                    key={pill.id}
+                                    type="button"
+                                    onClick={() => toggleFilter(pill.id)}
+                                    className={cn(
+                                        "flex items-center justify-between gap-2.5 rounded-xl border px-3 py-2 text-left transition-all sm:justify-start",
+                                        isSelected
+                                            ? pill.activeTone
+                                            : "border-slate-200/80 bg-white text-slate-700 shadow-sm hover:border-slate-300 hover:bg-slate-50/70"
+                                    )}
+                                >
+                                    <span className="flex items-center gap-1.5 text-xs font-medium">
+                                        <Icon className={cn("h-3.5 w-3.5 shrink-0", !isSelected && pill.tone)} />
+                                        <span>{pill.label}</span>
+                                    </span>
+                                    <span
+                                        className={cn(
+                                            "rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums",
+                                            isSelected ? "bg-white/80" : "bg-slate-100 text-slate-800"
+                                        )}
+                                    >
+                                        {pill.count}
+                                    </span>
+                                </button>
+                            );
+                        })}
                     </div>
 
-                    <div className="flex items-center gap-2 self-end sm:self-auto">
+                    <div className="flex items-center justify-end gap-2 shrink-0">
                         <Button
                             variant="outline"
                             size="sm"
@@ -1068,46 +1087,12 @@ function AdminContent() {
                             }}
                             disabled={isSyncing}
                             title="Vuelve a leer la lista real de negocios desde Firestore"
-                            className="h-9 rounded-xl border-slate-200/80 bg-white px-3.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50"
+                            className="h-9 w-full rounded-xl border-slate-200/80 bg-white px-3.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50 sm:w-auto"
                         >
                             <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5 text-blue-600", isSyncing && "animate-spin")} />
                             {isSyncing ? "Sincronizando..." : "Sincronizar"}
                         </Button>
                     </div>
-                </div>
-
-                {/* Franja compacta de KPIs interactivos (0 lecturas extra) */}
-                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-                    {kpiPills.map((pill) => {
-                        const Icon = pill.icon;
-                        const isSelected = statusFilter === pill.id;
-                        return (
-                            <button
-                                key={pill.id}
-                                type="button"
-                                onClick={() => toggleFilter(pill.id)}
-                                className={cn(
-                                    "flex items-center justify-between gap-2.5 rounded-xl border px-3 py-2 text-left transition-all sm:justify-start",
-                                    isSelected
-                                        ? pill.activeTone
-                                        : "border-slate-200/80 bg-white text-slate-700 shadow-sm hover:border-slate-300 hover:bg-slate-50/70"
-                                )}
-                            >
-                                <span className="flex items-center gap-1.5 text-xs font-medium">
-                                    <Icon className={cn("h-3.5 w-3.5 shrink-0", !isSelected && pill.tone)} />
-                                    <span>{pill.label}</span>
-                                </span>
-                                <span
-                                    className={cn(
-                                        "rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums",
-                                        isSelected ? "bg-white/80" : "bg-slate-100 text-slate-800"
-                                    )}
-                                >
-                                    {pill.count}
-                                </span>
-                            </button>
-                        );
-                    })}
                 </div>
 
                 {/* Layout principal */}

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import type { Product, Sale, DailyReconciliation, RepairJob, CurrencyExchange, Fiado } from "@/lib/types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { TransactionList } from "./transaction-list";
@@ -11,7 +12,14 @@ import { CashReconciliationDialog } from "./cash-reconciliation-dialog";
 import { ReconciliationHistory } from "./reconciliation-history";
 import { DateRangeReport } from "./date-range-report";
 import { ExportSalesButton } from "./export-sales-button";
-import { ArrowLeftRight, FileSpreadsheet, History, PieChart, Users } from "lucide-react";
+import { ArrowLeftRight, Calendar as CalendarIcon, History, PieChart, Users } from "lucide-react";
+import { format, startOfDay, endOfDay } from "date-fns";
+import { es } from "date-fns/locale";
+import type { DateRange } from "react-day-picker";
+import { Button } from "../ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
+import { Calendar } from "../ui/calendar";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useDashboardStore } from "@/contexts/dashboard-context";
 import { useDraftModals } from "@/contexts/draft-modals-context";
 import {
@@ -31,6 +39,7 @@ type ReportsViewProps = {
     salesHasMore?: boolean;
     salesLoadingMore?: boolean;
     onLoadMoreSales?: () => void;
+    headerAction?: ReactNode;
 };
 
 function matchesCashier(recordCashierId: string | undefined, targetId: string) {
@@ -42,10 +51,15 @@ function matchesCashier(recordCashierId: string | undefined, targetId: string) {
 
 export function ReportsView({
     sales, products, repairJobs, exchanges, fiados, isLoading,
-    salesHasMore, salesLoadingMore, onLoadMoreSales,
+    salesHasMore, salesLoadingMore, onLoadMoreSales, headerAction,
 }: ReportsViewProps) {
     const { firestore, user } = useFirebase();
     const { profile, activeOperator } = useDashboardStore();
+    const isMobile = useIsMobile();
+    const [reportDate, setReportDate] = useState<DateRange | undefined>(() => ({
+        from: startOfDay(new Date()),
+        to: endOfDay(new Date()),
+    }));
 
     const reconciliationsCollection = useMemoFirebase(
         () => (firestore && user)
@@ -142,67 +156,122 @@ export function ReportsView({
     }, [searchParams, drafts.reconciliation, cashierMode, canViewAll, cashierOptions]);
 
     return (
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <TabsList className="grid w-full sm:w-auto sm:inline-grid grid-cols-3 rounded-xl border border-slate-200/90 bg-white p-1 h-auto shadow-sm">
-                    <TabsTrigger
-                        value="summary"
-                        className="rounded-lg py-2 px-3 sm:px-5 text-xs font-medium text-slate-600 transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-sm flex items-center justify-center gap-1.5"
-                    >
-                        <PieChart className="w-3.5 h-3.5 shrink-0" />
-                        <span>Resumen</span>
-                    </TabsTrigger>
-                    <TabsTrigger
-                        value="history"
-                        className="rounded-lg py-2 px-3 sm:px-5 text-xs font-medium text-slate-600 transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-sm flex items-center justify-center gap-1.5"
-                    >
-                        <History className="w-3.5 h-3.5 shrink-0" />
-                        <span>Cierres</span>
-                    </TabsTrigger>
-                    <TabsTrigger
-                        value="transactions"
-                        className="rounded-lg py-2 px-3 sm:px-5 text-xs font-medium text-slate-600 transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-sm flex items-center justify-center gap-1.5"
-                    >
-                        <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
-                        <span>Transacciones</span>
-                    </TabsTrigger>
-                </TabsList>
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-5">
+            <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                    <TabsList className="grid w-full sm:w-auto sm:inline-grid grid-cols-3 rounded-xl border border-slate-200/90 bg-white p-1 h-auto shadow-2xs">
+                        <TabsTrigger
+                            value="summary"
+                            className="rounded-lg py-1.5 px-3 sm:px-4 text-xs font-medium text-slate-600 transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-sm flex items-center justify-center gap-1.5"
+                        >
+                            <PieChart className="w-3.5 h-3.5 shrink-0" />
+                            <span>Resumen</span>
+                        </TabsTrigger>
+                        <TabsTrigger
+                            value="history"
+                            className="rounded-lg py-1.5 px-3 sm:px-4 text-xs font-medium text-slate-600 transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-sm flex items-center justify-center gap-1.5"
+                        >
+                            <History className="w-3.5 h-3.5 shrink-0" />
+                            <span>Cierres</span>
+                        </TabsTrigger>
+                        <TabsTrigger
+                            value="transactions"
+                            className="rounded-lg py-1.5 px-3 sm:px-4 text-xs font-medium text-slate-600 transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-sm flex items-center justify-center gap-1.5"
+                        >
+                            <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
+                            <span>Transacciones</span>
+                        </TabsTrigger>
+                    </TabsList>
 
-                {/* Filtro rápido por cajero para Dueño / Encargado (0 lecturas extra) */}
-                {cashierMode && canViewAll && cashierOptions.length > 0 && (
-                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
-                        <span className="hidden items-center gap-1 text-[11px] font-medium text-slate-400 md:inline-flex">
-                            <Users className="h-3.5 w-3.5" />
-                            Cajero:
-                        </span>
-                        {cashierOptions.map((opt) => {
-                            const active = selectedCashierFilter === opt.id;
-                            return (
-                                <button
-                                    key={opt.id}
-                                    type="button"
-                                    onClick={() => setSelectedCashierFilter(opt.id)}
-                                    className={cn(
-                                        "shrink-0 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-all",
-                                        active
-                                            ? "border-blue-300 bg-blue-50 text-blue-700 shadow-sm"
-                                            : "border-slate-200/80 bg-white text-slate-600 hover:bg-slate-50"
-                                    )}
-                                >
-                                    {opt.label}
-                                </button>
-                            );
-                        })}
+                    {cashierMode && canViewAll && cashierOptions.length > 0 && (
+                        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
+                            <span className="hidden items-center gap-1 text-[11px] font-medium text-slate-400 md:inline-flex">
+                                <Users className="h-3.5 w-3.5" />
+                            </span>
+                            {cashierOptions.map((opt) => {
+                                const active = selectedCashierFilter === opt.id;
+                                return (
+                                    <button
+                                        key={opt.id}
+                                        type="button"
+                                        onClick={() => setSelectedCashierFilter(opt.id)}
+                                        className={cn(
+                                            "shrink-0 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-all",
+                                            active
+                                                ? "border-blue-300 bg-blue-50 text-blue-700 shadow-2xs"
+                                                : "border-slate-200/80 bg-white text-slate-600 hover:bg-slate-50"
+                                        )}
+                                    >
+                                        {opt.label}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+
+                {/* Acciones unificadas: 2 filas simétricas en móvil, 1 fila en escritorio */}
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center xl:justify-end">
+                    {activeTab === "summary" && (
+                        <div className="flex w-full items-center gap-2 sm:w-auto">
+                            <Popover>
+                                <PopoverTrigger asChild>
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className={cn(
+                                            "h-9 flex-1 sm:flex-none justify-center sm:justify-start text-left text-xs font-medium rounded-xl border-[#E5E7EB] bg-white px-3 text-slate-700 hover:bg-slate-50 shadow-2xs",
+                                            !reportDate && "text-slate-400"
+                                        )}
+                                    >
+                                        <CalendarIcon className="mr-1.5 h-3.5 w-3.5 text-blue-600 shrink-0" />
+                                        <span className="tabular-nums truncate">
+                                            {reportDate?.from
+                                                ? (reportDate.to
+                                                    ? `${format(reportDate.from, "dd/MM/yy")} - ${format(reportDate.to, "dd/MM/yy")}`
+                                                    : format(reportDate.from, "dd/MM/yy"))
+                                                : "Seleccionar fecha"}
+                                        </span>
+                                    </Button>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-auto p-0 rounded-xl border-slate-200 bg-white shadow-xl" align="end">
+                                    <Calendar
+                                        initialFocus
+                                        mode="range"
+                                        selected={reportDate}
+                                        onSelect={setReportDate}
+                                        numberOfMonths={isMobile ? 1 : 2}
+                                        locale={es}
+                                    />
+                                </PopoverContent>
+                            </Popover>
+
+                            {canViewAll && (
+                                <ExportSalesButton
+                                    compact
+                                    dateRange={reportDate}
+                                    sales={visibleSales}
+                                    products={products || []}
+                                    repairJobs={repairJobs || []}
+                                    fiados={fiados || []}
+                                />
+                            )}
+                        </div>
+                    )}
+
+                    <div className="flex w-full items-center gap-2 sm:w-auto">
+                        <CashReconciliationDialog
+                            compact
+                            openSales={openSalesForClose}
+                            targetCashierId={closingTarget.id}
+                            targetCashierName={closingTarget.name}
+                        />
+                        {headerAction}
                     </div>
-                )}
+                </div>
             </div>
 
-            <TabsContent value="summary" className="space-y-4 mt-0">
-                <CashReconciliationDialog
-                    openSales={openSalesForClose}
-                    targetCashierId={closingTarget.id}
-                    targetCashierName={closingTarget.name}
-                />
+            <TabsContent value="summary" className="space-y-5 mt-0">
                 <DateRangeReport
                     sales={visibleSales}
                     products={products || []}
@@ -213,21 +282,9 @@ export function ReportsView({
                     isLoading={isLoading || reconciliationsLoading}
                     isFilteredByCashier={cashierMode && effectiveFilter !== 'all'}
                     canViewCostsAndProfits={canViewCostsAndProfits}
+                    date={reportDate}
+                    onDateChange={setReportDate}
                 />
-                {canViewAll && (
-                    <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-sm flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
-                        <div className="flex items-center gap-3">
-                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-200/80 bg-emerald-50 text-emerald-600">
-                                <FileSpreadsheet className="h-4 w-4" />
-                            </span>
-                            <div className="min-w-0">
-                                <h3 className="text-sm font-semibold text-slate-900">Exportar ventas a Excel</h3>
-                                <p className="text-xs text-slate-500">Descarga el reporte detallado de ingresos y utilidad real por rango de fechas.</p>
-                            </div>
-                        </div>
-                        <ExportSalesButton sales={visibleSales} products={products || []} repairJobs={repairJobs || []} fiados={fiados || []} />
-                    </div>
-                )}
             </TabsContent>
 
             <TabsContent value="history" className="mt-0">
@@ -235,12 +292,11 @@ export function ReportsView({
             </TabsContent>
 
             <TabsContent value="transactions" className="mt-0">
-                <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
-                    <div className="border-b border-slate-100 px-4 py-3.5 sm:px-5">
+                <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)]">
+                    <div className="border-b border-slate-100 px-4 py-3 sm:px-5">
                         <h2 className="text-sm font-semibold text-slate-900">
                             {canViewAll ? "Todas las transacciones" : "Mis transacciones"}
                         </h2>
-                        <p className="text-xs text-slate-500">Registro detallado de cobros, métodos de pago, reimpresión y reembolsos.</p>
                     </div>
                     <div className="p-3.5 sm:p-5">
                         <TransactionList

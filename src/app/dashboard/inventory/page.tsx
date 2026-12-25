@@ -413,25 +413,111 @@ function InventoryContent() {
     };
 
     return (
-        <div className="flex-1 bg-slate-100/70 min-h-0">
-            <main className="mx-auto flex w-full max-w-7xl flex-col gap-5 p-3 sm:p-6">
-                {/* Encabezado ejecutivo integrado (sin doble barra superior) */}
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-200/80 bg-blue-50 text-blue-600 shadow-2xs">
-                            <Boxes className="h-5 w-5" />
-                        </div>
-                        <div className="min-w-0">
-                            <h1 className="truncate text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
-                                Inventario
-                            </h1>
-                            <p className="text-xs text-slate-500">
-                                Gestión de catálogo, precios y existencias en tiempo real
-                            </p>
-                        </div>
+        <div className="flex-1 bg-[#F4F6FA] min-h-0">
+            <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-3.5 pt-5 pb-6 sm:px-7 sm:pt-7 sm:pb-8">
+                {/* Filtros KPI y acciones en una sola fila alineada */}
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                    <div className={cn("grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2", showAging && "grid-cols-2 sm:flex")}>
+                        <button
+                            type="button"
+                            onClick={() => setStockFilter('all')}
+                            className={cn(
+                                "group flex items-center justify-between gap-2 rounded-xl border bg-white px-2.5 py-2 text-left shadow-2xs transition-all sm:min-w-[136px] sm:px-3",
+                                stockFilter === 'all'
+                                    ? "border-blue-500 ring-2 ring-blue-500/15"
+                                    : "border-slate-200/90 hover:border-slate-300"
+                            )}
+                        >
+                            <div className="flex min-w-0 items-center gap-2">
+                                <span className={cn(
+                                    "hidden h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors sm:flex",
+                                    stockFilter === 'all' ? "bg-blue-600 text-white" : "bg-blue-50 text-blue-600"
+                                )}>
+                                    <Package className="h-3.5 w-3.5" />
+                                </span>
+                                <span className="truncate text-xs font-medium text-slate-600">Todos</span>
+                            </div>
+                            <span className="text-sm font-semibold tabular-nums text-slate-900">
+                                {inventoryCounts.all}
+                            </span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setStockFilter('low')}
+                            className={cn(
+                                "group flex items-center justify-between gap-2 rounded-xl border bg-white px-2.5 py-2 text-left shadow-2xs transition-all sm:min-w-[144px] sm:px-3",
+                                stockFilter === 'low'
+                                    ? "border-amber-400 ring-2 ring-amber-400/20"
+                                    : "border-slate-200/90 hover:border-slate-300"
+                            )}
+                        >
+                            <div className="flex min-w-0 items-center gap-2">
+                                <span className={cn(
+                                    "hidden h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors sm:flex",
+                                    stockFilter === 'low' ? "bg-amber-500 text-white" : "bg-amber-50 text-amber-600"
+                                )}>
+                                    <AlertTriangle className="h-3.5 w-3.5" />
+                                </span>
+                                <span className="truncate text-xs font-medium text-slate-600">Stock Bajo</span>
+                            </div>
+                            <span className="text-sm font-semibold tabular-nums text-amber-600">
+                                {inventoryCounts.low}
+                            </span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setStockFilter('out')}
+                            className={cn(
+                                "group flex items-center justify-between gap-2 rounded-xl border bg-white px-2.5 py-2 text-left shadow-2xs transition-all sm:min-w-[138px] sm:px-3",
+                                stockFilter === 'out'
+                                    ? "border-rose-400 ring-2 ring-rose-400/20"
+                                    : "border-slate-200/90 hover:border-slate-300"
+                            )}
+                        >
+                            <div className="flex min-w-0 items-center gap-2">
+                                <span className={cn(
+                                    "hidden h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors sm:flex",
+                                    stockFilter === 'out' ? "bg-rose-600 text-white" : "bg-rose-50 text-rose-600"
+                                )}>
+                                    <PackageX className="h-3.5 w-3.5" />
+                                </span>
+                                <span className="truncate text-xs font-medium text-slate-600">Sin Stock</span>
+                            </div>
+                            <span className="text-sm font-semibold tabular-nums text-rose-600">
+                                {inventoryCounts.out}
+                            </span>
+                        </button>
+
+                        {showAging && (
+                            <button
+                                type="button"
+                                onClick={() => setStockFilter('old')}
+                                className={cn(
+                                    "group flex items-center justify-between gap-2 rounded-xl border bg-white px-2.5 py-2 text-left shadow-2xs transition-all sm:min-w-[152px] sm:px-3",
+                                    stockFilter === 'old'
+                                        ? "border-indigo-400 ring-2 ring-indigo-400/20"
+                                        : "border-slate-200/90 hover:border-slate-300"
+                                )}
+                            >
+                                <div className="flex min-w-0 items-center gap-2">
+                                    <span className={cn(
+                                        "hidden h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors sm:flex",
+                                        stockFilter === 'old' ? "bg-indigo-600 text-white" : "bg-indigo-50 text-indigo-600"
+                                    )}>
+                                        <Clock className="h-3.5 w-3.5" />
+                                    </span>
+                                    <span className="truncate text-xs font-medium text-slate-600">Antiguos (+15d)</span>
+                                </div>
+                                <span className="text-sm font-semibold tabular-nums text-indigo-600">
+                                    {inventoryCounts.old}
+                                </span>
+                            </button>
+                        )}
                     </div>
 
-                    <div className="flex w-full items-center gap-2 sm:w-auto">
+                    <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">
                         <PriceCalculatorDialog>
                             <Button
                                 variant="outline"
@@ -473,107 +559,6 @@ function InventoryContent() {
                             <span>Añadir Producto</span>
                         </Button>
                     </div>
-                </div>
-
-                {/* Tarjetas KPI compactas (filtro rápido con conteo en memoria, 0 lecturas extra) */}
-                <div className={cn("grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5", showAging && "grid-cols-2 sm:flex")}>
-                    <button
-                        type="button"
-                        onClick={() => setStockFilter('all')}
-                        className={cn(
-                            "group flex items-center justify-between gap-2 rounded-xl border bg-white px-2.5 py-2 text-left shadow-2xs transition-all sm:min-w-[160px] sm:px-3",
-                            stockFilter === 'all'
-                                ? "border-blue-500 ring-2 ring-blue-500/15"
-                                : "border-slate-200/90 hover:border-slate-300"
-                        )}
-                    >
-                        <div className="flex min-w-0 items-center gap-2">
-                            <span className={cn(
-                                "hidden h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors sm:flex",
-                                stockFilter === 'all' ? "bg-blue-600 text-white" : "bg-blue-50 text-blue-600"
-                            )}>
-                                <Package className="h-3.5 w-3.5" />
-                            </span>
-                            <span className="truncate text-xs font-medium text-slate-600">Todos</span>
-                        </div>
-                        <span className="text-sm font-semibold tabular-nums text-slate-900">
-                            {inventoryCounts.all}
-                        </span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => setStockFilter('low')}
-                        className={cn(
-                            "group flex items-center justify-between gap-2 rounded-xl border bg-white px-2.5 py-2 text-left shadow-2xs transition-all sm:min-w-[160px] sm:px-3",
-                            stockFilter === 'low'
-                                ? "border-amber-400 ring-2 ring-amber-400/20"
-                                : "border-slate-200/90 hover:border-slate-300"
-                        )}
-                    >
-                        <div className="flex min-w-0 items-center gap-2">
-                            <span className={cn(
-                                "hidden h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors sm:flex",
-                                stockFilter === 'low' ? "bg-amber-500 text-white" : "bg-amber-50 text-amber-600"
-                            )}>
-                                <AlertTriangle className="h-3.5 w-3.5" />
-                            </span>
-                            <span className="truncate text-xs font-medium text-slate-600">Stock Bajo</span>
-                        </div>
-                        <span className="text-sm font-semibold tabular-nums text-amber-600">
-                            {inventoryCounts.low}
-                        </span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => setStockFilter('out')}
-                        className={cn(
-                            "group flex items-center justify-between gap-2 rounded-xl border bg-white px-2.5 py-2 text-left shadow-2xs transition-all sm:min-w-[160px] sm:px-3",
-                            stockFilter === 'out'
-                                ? "border-rose-400 ring-2 ring-rose-400/20"
-                                : "border-slate-200/90 hover:border-slate-300"
-                        )}
-                    >
-                        <div className="flex min-w-0 items-center gap-2">
-                            <span className={cn(
-                                "hidden h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors sm:flex",
-                                stockFilter === 'out' ? "bg-rose-600 text-white" : "bg-rose-50 text-rose-600"
-                            )}>
-                                <PackageX className="h-3.5 w-3.5" />
-                            </span>
-                            <span className="truncate text-xs font-medium text-slate-600">Sin Stock</span>
-                        </div>
-                        <span className="text-sm font-semibold tabular-nums text-rose-600">
-                            {inventoryCounts.out}
-                        </span>
-                    </button>
-
-                    {showAging && (
-                        <button
-                            type="button"
-                            onClick={() => setStockFilter('old')}
-                            className={cn(
-                                "group flex items-center justify-between gap-2 rounded-xl border bg-white px-2.5 py-2 text-left shadow-2xs transition-all sm:min-w-[160px] sm:px-3",
-                                stockFilter === 'old'
-                                    ? "border-indigo-400 ring-2 ring-indigo-400/20"
-                                    : "border-slate-200/90 hover:border-slate-300"
-                            )}
-                        >
-                            <div className="flex min-w-0 items-center gap-2">
-                                <span className={cn(
-                                    "hidden h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors sm:flex",
-                                    stockFilter === 'old' ? "bg-indigo-600 text-white" : "bg-indigo-50 text-indigo-600"
-                                )}>
-                                    <Clock className="h-3.5 w-3.5" />
-                                </span>
-                                <span className="truncate text-xs font-medium text-slate-600">Antiguos (+15d)</span>
-                            </div>
-                            <span className="text-sm font-semibold tabular-nums text-indigo-600">
-                                {inventoryCounts.old}
-                            </span>
-                        </button>
-                    )}
                 </div>
 
                 {(searchTerm.trim().length > 0 && (categoryFilter !== 'all' || stockFilter !== 'all')) && (

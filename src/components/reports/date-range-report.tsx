@@ -1,24 +1,31 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import dynamic from "next/dynamic";
 import type { Sale, Product, DailyReconciliation, RepairJob, CurrencyExchange, Fiado } from "@/lib/types";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
 import { DateRange } from "react-day-picker";
-import { format, startOfDay, endOfDay, isWithinInterval, addWeeks, isAfter, parseISO, isValid } from "date-fns";
+import { format, startOfDay, endOfDay, isWithinInterval, isSameDay, parseISO, isValid } from "date-fns";
 import { es } from "date-fns/locale";
-import { Button } from "../ui/button";
-import { CalendarIcon, Landmark, DollarSign, Info, Sigma, TrendingUp, ShoppingBag, Package, CreditCard, Smartphone, Banknote } from "lucide-react";
-import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
-import { Calendar } from "../ui/calendar";
+import { DollarSign, TrendingUp, Package, Wallet, Layers, Landmark, CreditCard, Smartphone, Banknote } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCurrency } from "@/hooks/use-currency";
 import { Skeleton } from "../ui/skeleton";
-import { Separator } from "../ui/separator";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
-import { Badge } from "../ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from "../ui/table";
 import { useDailyStatsRange } from '@/lib/firestore/stats-range';
-import { useIsMobile } from "@/hooks/use-mobile";
+import type { ReportMethodSlice, ReportSeriesPoint } from "./report-charts";
+
+const ReportCharts = dynamic(
+    () => import("./report-charts").then((mod) => mod.ReportCharts),
+    {
+        ssr: false,
+        loading: () => (
+            <div className="grid gap-5 lg:grid-cols-12">
+                <Skeleton className="h-[340px] w-full rounded-2xl bg-white lg:col-span-7" />
+                <Skeleton className="h-[340px] w-full rounded-2xl bg-white lg:col-span-5" />
+            </div>
+        ),
+    }
+);
 
 type DateRangeReportProps = {
     sales: Sale[];
@@ -32,6 +39,9 @@ type DateRangeReportProps = {
     isFilteredByCashier?: boolean;
     /** Oculta inversión/costos y utilidad real para cajeros sin ese permiso. */
     canViewCostsAndProfits?: boolean;
+    /** Rango de fechas controlado desde la barra superior de Reportes. */
+    date?: DateRange;
+    onDateChange?: (next: DateRange | undefined) => void;
 };
 
 const methodIcons: Record<string, any> = {
@@ -60,13 +70,17 @@ export function DateRangeReport({
     isLoading,
     isFilteredByCashier = false,
     canViewCostsAndProfits = true,
+    date: controlledDate,
+    onDateChange,
 }: DateRangeReportProps) {
-    const isMobile = useIsMobile();
     const { format: formatCurrency, getSymbol, convert, settings } = useCurrency();
-    const [date, setDate] = useState<DateRange | undefined>({
+    const [internalDate, setInternalDate] = useState<DateRange | undefined>({
         from: startOfDay(new Date()),
         to: endOfDay(new Date()),
     });
+    const date = controlledDate !== undefined ? controlledDate : internalDate;
+    void onDateChange;
+    void setInternalDate;
 
     const {
         stats: rangeAggregate,
@@ -392,177 +406,220 @@ export function DateRangeReport({
 
     }, [date, sales, products, reconciliations, repairJobs, exchanges, fiados, settings, convert, isFilteredByCashier, hasRangeStats, rangeAggregate]);
 
-    if (isLoading || isRangeLoading) return <div className="space-y-4"><Skeleton className="h-36 w-full rounded-2xl" /><Skeleton className="h-64 w-full rounded-2xl" /></div>;
+    const isSingleDay = useMemo(() => {
+        if (!date?.from) return true;
+        if (!date.to) return true;
+        return isSameDay(date.from, date.to);
+    }, [date]);
+
+    // Series para la gráfica de barras (100% en memoria con useMemo, 0 lecturas extra)
+    const chartSeries = useMemo<ReportSeriesPoint[]>(() => {
+        if (!date?.from) return [];
+        const from = startOfDay(date.from);
+        const to = endOfDay(date.to || date.from);
+
+        const completedSales = (sales || []).filter((s) => {
+            if (s.status !== 'completed' || !s.transactionDate) return false;
+            const d = typeof s.transactionDate === 'string' ? parseISO(s.transactionDate) : new Date(s.transactionDate);
+            return isValid(d) && isWithinInterval(d, { start: from, end: to });
+        });
+
+        const buckets = new Map<string, { label: string; fullLabel: string; ingresos: number; utilidad: number; count: number; sortKey: string }>();
+
+        completedSales.forEach((s) => {
+            const d = typeof s.transactionDate === 'string' ? parseISO(s.transactionDate) : new Date(s.transactionDate);
+            const rev = Number(s.actualPaidAmount ?? s.totalAmount ?? 0);
+            const cost = Number(s.costPrice ?? 0);
+            const profit = Math.max(0, rev - cost);
+
+            const key = isSingleDay ? format(d, "HH") : format(d, "yyyy-MM-dd");
+            const label = isSingleDay ? `${format(d, "HH")}h` : format(d, "dd/MM");
+            const fullLabel = isSingleDay
+                ? `${format(d, "HH")}:00 – ${format(d, "HH")}:59`
+                : format(d, "dd 'de' MMM", { locale: es });
+
+            const existing = buckets.get(key) || { label, fullLabel, ingresos: 0, utilidad: 0, count: 0, sortKey: key };
+            existing.ingresos += rev;
+            existing.utilidad += profit;
+            existing.count += 1;
+            buckets.set(key, existing);
+        });
+
+        if (buckets.size === 0 && (stats.totalSales > 0 || stats.totalProfit > 0)) {
+            return [{
+                label: isSingleDay ? format(from, "dd/MM") : stats.dateRangeLabel,
+                fullLabel: stats.dateRangeLabel || format(from, "dd/MM/yy"),
+                ingresos: Number(stats.totalSales.toFixed(2)),
+                utilidad: Number(Math.max(0, stats.totalProfit).toFixed(2)),
+                count: stats.transactionCount,
+            }];
+        }
+
+        return Array.from(buckets.values())
+            .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+            .map(({ label, fullLabel, ingresos, utilidad, count }) => ({
+                label,
+                fullLabel,
+                ingresos: Number(ingresos.toFixed(2)),
+                utilidad: Number(utilidad.toFixed(2)),
+                count,
+            }));
+    }, [date, sales, isSingleDay, stats.totalSales, stats.totalProfit, stats.transactionCount, stats.dateRangeLabel]);
+
+    const methodSlices = useMemo<ReportMethodSlice[]>(() => {
+        const bsEntries = Object.entries(stats.bsBreakdown);
+        return [
+            {
+                name: "Efectivo USD",
+                rawAmount: stats.usdNet,
+                usdEquivalent: stats.usdNet,
+                isUsd: true,
+            },
+            ...bsEntries.map(([method, amount]) => ({
+                name: method,
+                rawAmount: Number(amount || 0),
+                usdEquivalent: convert(Number(amount || 0), 'Bs', 'USD', true),
+                isUsd: false,
+            })),
+        ];
+    }, [stats.usdNet, stats.bsBreakdown, convert]);
+
+    if (isLoading || isRangeLoading) {
+        return (
+            <div className="space-y-5">
+                <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+                    {Array.from({ length: 4 }).map((_, i) => (
+                        <Skeleton key={i} className="h-32 w-full rounded-2xl bg-white" />
+                    ))}
+                </div>
+                <div className="grid gap-5 lg:grid-cols-12">
+                    <Skeleton className="h-[340px] w-full rounded-2xl bg-white lg:col-span-7" />
+                    <Skeleton className="h-[340px] w-full rounded-2xl bg-white lg:col-span-5" />
+                </div>
+            </div>
+        );
+    }
 
     const totalBsNet = Object.values(stats.bsBreakdown).reduce((a, b) => a + b, 0);
+    const marginPct = stats.totalSales > 0 ? (stats.totalProfit / stats.totalSales) * 100 : 0;
+    const costPct = stats.totalSales > 0 ? (stats.totalProductCosts / stats.totalSales) * 100 : 0;
+    const symbol = getSymbol();
 
     return (
         <div className="space-y-4">
-            {/* Tarjeta Principal: Flujo y Rendimiento por Periodo */}
-            <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
-                <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-200/80 bg-blue-50 text-blue-600">
-                            <Sigma className="h-4 w-4" />
-                        </span>
-                        <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                                <h2 className="truncate text-sm font-semibold text-slate-900">Flujo y rendimiento del periodo</h2>
-                                <TooltipProvider>
-                                    <Tooltip>
-                                        <TooltipTrigger asChild>
-                                            <button type="button" className="text-slate-400 hover:text-slate-600" aria-label="Información del reporte">
-                                                <Info className="w-3.5 h-3.5" />
-                                            </button>
-                                        </TooltipTrigger>
-                                        <TooltipContent className="max-w-xs">
-                                            <p className="text-xs">Ingresos cobrados, costos, utilidad operativa y flujo en dólares y bolívares.</p>
-                                        </TooltipContent>
-                                    </Tooltip>
-                                </TooltipProvider>
-                            </div>
-                            <p className="text-[11px] text-slate-500">
-                                {canViewCostsAndProfits
-                                    ? "Resumen de ingresos, costos y utilidad operativa"
-                                    : "Resumen de recaudación, cierres y flujo de caja"}
-                            </p>
+            {/* 4 KPIs ejecutivos compactos */}
+            <div className={cn(
+                "grid grid-cols-2 gap-3",
+                canViewCostsAndProfits ? "lg:grid-cols-4" : "lg:grid-cols-2"
+            )}>
+                {/* Recaudación */}
+                <div className="rounded-2xl border border-slate-200/75 bg-white px-3.5 py-3 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)]">
+                    <div className="flex items-center justify-between gap-2">
+                        <p className="text-[11px] font-medium text-slate-500">Recaudación</p>
+                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                            <DollarSign className="h-3.5 w-3.5" strokeWidth={1.8} />
                         </div>
                     </div>
-
-                    <Popover>
-                        <PopoverTrigger asChild>
-                            <Button
-                                variant="outline"
-                                className={cn("h-10 sm:h-9 w-full sm:w-auto justify-start text-left text-xs font-medium rounded-xl border-slate-200 bg-white text-slate-700 hover:bg-slate-50 shadow-sm", !date && "text-slate-400")}
-                            >
-                                <CalendarIcon className="mr-2 h-3.5 w-3.5 text-blue-600 shrink-0" />
-                                {date?.from ? (date.to ? `${format(date.from, "dd/MM/yy")} - ${format(date.to, "dd/MM/yy")}` : format(date.from, "dd/MM/yy")) : "Seleccionar fecha"}
-                            </Button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-auto p-0 rounded-xl border-slate-200 bg-white shadow-xl" align="end">
-                            <Calendar initialFocus mode="range" selected={date} onSelect={setDate} numberOfMonths={isMobile ? 1 : 2} locale={es} />
-                        </PopoverContent>
-                    </Popover>
+                    <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                        <p className="truncate text-lg font-bold tracking-tight tabular-nums text-slate-900 sm:text-xl">
+                            {symbol}{formatCurrency(stats.totalSales)}
+                        </p>
+                        <span className="shrink-0 rounded-full bg-indigo-50 px-2 py-px text-[10px] font-semibold text-indigo-700 tabular-nums">
+                            {stats.transactionCount} {stats.transactionCount === 1 ? "venta" : "ventas"}
+                        </span>
+                    </div>
                 </div>
 
-                <div className="p-4 sm:p-5 space-y-4">
-                    {/* KPIs compactos y equilibrados (2 col en móvil, 3 en tablet, 5 en escritorio amplio) */}
-                    <div className={cn(
-                        "grid grid-cols-2 gap-2.5",
-                        canViewCostsAndProfits ? "sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5" : "sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4"
-                    )}>
-                        <div className="rounded-xl border border-slate-200/90 bg-white p-3 shadow-2xs">
-                            <p className="text-[11px] font-medium text-slate-500">Recaudación total</p>
-                            <p className="mt-1 text-lg sm:text-xl font-semibold tracking-tight tabular-nums text-slate-900">
-                                {getSymbol()}{formatCurrency(stats.totalSales)}
-                            </p>
-                            <p className="mt-0.5 text-[10px] text-slate-400 tabular-nums">{stats.transactionCount} transacciones</p>
+                {canViewCostsAndProfits && (
+                    <>
+                        {/* Costo */}
+                        <div className="rounded-2xl border border-slate-200/75 bg-white px-3.5 py-3 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)]">
+                            <div className="flex items-center justify-between gap-2">
+                                <p className="text-[11px] font-medium text-slate-500">Costo</p>
+                                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-600">
+                                    <Layers className="h-3.5 w-3.5" strokeWidth={1.8} />
+                                </div>
+                            </div>
+                            <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                                <p className="truncate text-lg font-bold tracking-tight tabular-nums text-slate-900 sm:text-xl">
+                                    {symbol}{formatCurrency(stats.totalProductCosts)}
+                                </p>
+                                <span className="shrink-0 rounded-full bg-slate-100 px-2 py-px text-[10px] font-semibold text-slate-600 tabular-nums">
+                                    {costPct.toFixed(0)}%
+                                </span>
+                            </div>
                         </div>
 
-                        {canViewCostsAndProfits && (
-                            <>
-                                <div className="rounded-xl border border-slate-200/90 bg-white p-3 shadow-2xs">
-                                    <p className="text-[11px] font-medium text-slate-500">Inversión costo</p>
-                                    <p className="mt-1 text-lg sm:text-xl font-semibold tracking-tight tabular-nums text-blue-700">
-                                        {getSymbol()}{formatCurrency(stats.totalProductCosts)}
-                                    </p>
-                                    <p className="mt-0.5 text-[10px] text-slate-400">Costo mercancía</p>
+                        {/* Utilidad real */}
+                        <div className="rounded-2xl border border-slate-200/75 bg-white px-3.5 py-3 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)]">
+                            <div className="flex items-center justify-between gap-2">
+                                <p className="text-[11px] font-medium text-slate-500">Utilidad real</p>
+                                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                                    <TrendingUp className="h-3.5 w-3.5" strokeWidth={1.8} />
                                 </div>
-
-                                <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/35 p-3 shadow-2xs">
-                                    <p className="text-[11px] font-medium text-emerald-800/80">Utilidad real</p>
-                                    <p className={cn("mt-1 text-lg sm:text-xl font-semibold tracking-tight tabular-nums", stats.totalProfit >= 0 ? "text-emerald-700" : "text-rose-600")}>
-                                        {getSymbol()}{formatCurrency(stats.totalProfit)}
-                                    </p>
-                                    <p className="mt-0.5 text-[10px] text-emerald-700/70">Margen neto</p>
-                                </div>
-                            </>
-                        )}
-
-                        <div className="rounded-xl border border-slate-200/90 bg-white p-3 shadow-2xs">
-                            <p className="text-[11px] font-medium text-slate-500">Dif. cierres</p>
-                            <p className={cn("mt-1 text-lg sm:text-xl font-semibold tracking-tight tabular-nums", stats.totalReconciliationDifference >= 0 ? "text-emerald-700" : "text-rose-600")}>
-                                {stats.totalReconciliationDifference >= 0 ? '+' : ''}{getSymbol()}{formatCurrency(stats.totalReconciliationDifference)}
-                            </p>
-                            <p className="mt-0.5 text-[10px] text-slate-400">Faltantes / sobrantes</p>
+                            </div>
+                            <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                                <p className={cn("truncate text-lg font-bold tracking-tight tabular-nums sm:text-xl", stats.totalProfit >= 0 ? "text-emerald-700" : "text-rose-600")}>
+                                    {symbol}{formatCurrency(stats.totalProfit)}
+                                </p>
+                                <span className={cn(
+                                    "shrink-0 rounded-full px-2 py-px text-[10px] font-semibold tabular-nums",
+                                    stats.totalProfit >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
+                                )}>
+                                    {marginPct.toFixed(1)}%
+                                </span>
+                            </div>
                         </div>
+                    </>
+                )}
 
-                        <div className="col-span-2 sm:col-span-1 rounded-xl border border-blue-200/90 bg-gradient-to-br from-blue-50/70 via-white to-emerald-50/45 p-3 shadow-2xs">
-                            <p className="text-[11px] font-medium text-blue-700">Balance de caja</p>
-                            <p className="mt-1 text-lg sm:text-xl font-semibold tracking-tight tabular-nums text-slate-900">
-                                {getSymbol()}{formatCurrency(stats.adjustedTotalSales)}
-                            </p>
-                            <p className="mt-0.5 text-[10px] text-slate-500">Saldo neto proyectado</p>
+                {/* Balance de caja (con Dif. cierres integrada) */}
+                <div className="rounded-2xl border border-slate-200/75 bg-white px-3.5 py-3 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)]">
+                    <div className="flex items-center justify-between gap-2">
+                        <p className="text-[11px] font-medium text-slate-500">Balance de caja</p>
+                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
+                            <Wallet className="h-3.5 w-3.5" strokeWidth={1.8} />
                         </div>
                     </div>
-
-                    {/* Flujo Neto en Divisas y Bolívares */}
-                    <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 space-y-3">
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                            <div className="flex items-center gap-2">
-                                <Landmark className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                                <span className="text-xs font-semibold text-slate-800">Flujo neto por moneda y método</span>
-                            </div>
-                            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center text-xs tabular-nums">
-                                <span className="inline-flex items-center justify-between sm:justify-start gap-1.5 rounded-xl sm:rounded-full border border-blue-200/80 bg-white px-2.5 py-1.5 sm:py-0.5 font-medium text-slate-700">
-                                    <span className="inline-flex items-center gap-1 text-slate-500"><DollarSign className="h-3 w-3 text-blue-600" />USD</span>
-                                    <strong className="font-semibold text-slate-900">${formatCurrency(stats.usdNet)}</strong>
-                                </span>
-                                <span className="inline-flex items-center justify-between sm:justify-start gap-1.5 rounded-xl sm:rounded-full border border-emerald-200/80 bg-emerald-50/70 px-2.5 py-1.5 sm:py-0.5 font-semibold text-emerald-700">
-                                    <span className="text-[11px] font-medium text-emerald-700/80 sm:hidden">Total</span>
-                                    <span>Bs {formatCurrency(totalBsNet)}</span>
-                                </span>
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
-                            {Object.entries(stats.bsBreakdown).map(([method, amount]) => {
-                                const Icon = methodIcons[method] || Landmark;
-                                const style = methodStyles[method] || { color: 'text-slate-600', bg: 'bg-white', border: 'border-slate-200' };
-                                return (
-                                    <div
-                                        key={method}
-                                        className="flex justify-between items-center gap-2 px-3 py-2 rounded-xl border border-slate-200/80 bg-white"
-                                    >
-                                        <div className="flex items-center gap-2 min-w-0">
-                                            <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-md", style.bg, style.color)}>
-                                                <Icon className="w-3.5 h-3.5" />
-                                            </span>
-                                            <span className="truncate text-xs font-medium text-slate-700">{method}</span>
-                                        </div>
-                                        <span className={cn("text-xs font-semibold tabular-nums shrink-0", (amount as number) < 0 ? "text-rose-600" : "text-slate-900")}>
-                                            Bs {formatCurrency(amount as number)}
-                                        </span>
-                                    </div>
-                                );
-                            })}
-                        </div>
+                    <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                        <p className="truncate text-lg font-bold tracking-tight tabular-nums text-slate-900 sm:text-xl">
+                            {symbol}{formatCurrency(stats.adjustedTotalSales)}
+                        </p>
+                        <span className={cn(
+                            "shrink-0 rounded-full px-2 py-px text-[10px] font-semibold tabular-nums",
+                            stats.totalReconciliationDifference >= 0
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-rose-50 text-rose-700"
+                        )}>
+                            {stats.totalReconciliationDifference >= 0 ? '+' : ''}{symbol}{formatCurrency(stats.totalReconciliationDifference)}
+                        </span>
                     </div>
                 </div>
             </div>
 
+            {/* 2 Gráficas reales lado a lado (Barras + Dona por método) */}
+            <ReportCharts
+                series={chartSeries}
+                isSingleDay={isSingleDay}
+                methods={methodSlices}
+                usdNet={stats.usdNet}
+                totalBsNet={totalBsNet}
+                totalSales={stats.totalSales}
+                canViewCostsAndProfits={canViewCostsAndProfits}
+                symbol={symbol}
+                format={formatCurrency}
+            />
+
             {/* Desglose de Rentabilidad por Artículo */}
-            <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
-                <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3.5 sm:px-5">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-indigo-200/80 bg-indigo-50 text-indigo-600">
-                            <ShoppingBag className="h-4 w-4" />
+            <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)]">
+                <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-5">
+                    <div className="flex items-center gap-2 min-w-0">
+                        <h2 className="truncate text-sm font-semibold text-slate-900">
+                            {canViewCostsAndProfits ? "Rentabilidad por artículo" : "Artículos vendidos"}
+                        </h2>
+                        <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium tabular-nums text-slate-600">
+                            {stats.itemsBreakdown.length}
                         </span>
-                        <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                                <h2 className="truncate text-sm font-semibold text-slate-900">
-                                    {canViewCostsAndProfits ? "Rentabilidad por artículo" : "Artículos vendidos"}
-                                </h2>
-                                <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium tabular-nums text-slate-600">
-                                    {stats.itemsBreakdown.length}
-                                </span>
-                            </div>
-                            <p className="hidden text-xs text-slate-500 sm:block">
-                                {canViewCostsAndProfits
-                                    ? "Ingresos facturados, costo de inversión y ganancia exacta por producto o servicio."
-                                    : "Detalle de cantidades e ingresos facturados por producto o servicio."}
-                            </p>
-                        </div>
                     </div>
                 </div>
 

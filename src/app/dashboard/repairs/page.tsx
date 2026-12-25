@@ -319,25 +319,133 @@ function RepairsContent() {
     };
 
     return (
-        <div className="flex-1 bg-slate-100/70 min-h-0">
-            <main className="mx-auto flex w-full max-w-7xl flex-col gap-5 p-3 sm:p-6">
-                {/* Encabezado ejecutivo integrado (sin doble barra superior) */}
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-200/80 bg-blue-50 text-blue-600 shadow-sm">
-                            <Wrench className="h-5 w-5" />
-                        </div>
-                        <div className="min-w-0">
-                            <h1 className="truncate text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
-                                Reparaciones
-                            </h1>
-                            <p className="text-xs text-slate-500">
-                                Recepción técnica, seguimiento de órdenes y garantías
-                            </p>
-                        </div>
+        <div className="flex-1 bg-[#F4F6FA] min-h-0">
+            <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-3.5 pt-5 pb-6 sm:px-7 sm:pt-7 sm:pb-8">
+                {/* Filtros KPI y acciones en una sola fila alineada */}
+                <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setStatusFilter('all')}
+                            className={cn(
+                                "group flex items-center justify-between gap-2 rounded-xl border bg-white px-2.5 py-2 text-left shadow-sm transition-all sm:min-w-[122px] sm:px-3",
+                                statusFilter === 'all'
+                                    ? "border-blue-500 ring-2 ring-blue-500/15"
+                                    : "border-slate-200/90 hover:border-slate-300"
+                            )}
+                        >
+                            <div className="flex min-w-0 items-center gap-2">
+                                <span className={cn(
+                                    "hidden h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors sm:flex",
+                                    statusFilter === 'all' ? "bg-blue-600 text-white" : "bg-blue-50 text-blue-600"
+                                )}>
+                                    <Layers className="h-3.5 w-3.5" />
+                                </span>
+                                <span className="truncate text-xs font-medium text-slate-600">Todas</span>
+                            </div>
+                            <span className="text-sm font-semibold tabular-nums text-slate-900">
+                                {statusCounts.all}
+                            </span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setStatusFilter('unpaid')}
+                            className={cn(
+                                "group flex items-center justify-between gap-2 rounded-xl border bg-white px-2.5 py-2 text-left shadow-sm transition-all sm:min-w-[132px] sm:px-3",
+                                statusFilter === 'unpaid'
+                                    ? "border-rose-400 ring-2 ring-rose-400/20"
+                                    : "border-slate-200/90 hover:border-slate-300"
+                            )}
+                        >
+                            <div className="flex min-w-0 items-center gap-2">
+                                <span className={cn(
+                                    "hidden h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors sm:flex",
+                                    statusFilter === 'unpaid' ? "bg-rose-600 text-white" : "bg-rose-50 text-rose-600"
+                                )}>
+                                    <DollarSign className="h-3.5 w-3.5" />
+                                </span>
+                                <span className="truncate text-xs font-medium text-slate-600">Por Cobrar</span>
+                            </div>
+                            <span className="text-sm font-semibold tabular-nums text-rose-600">
+                                {statusCounts.unpaid}
+                            </span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setStatusFilter('undelivered')}
+                            className={cn(
+                                "group flex items-center justify-between gap-2 rounded-xl border bg-white px-2.5 py-2 text-left shadow-sm transition-all sm:min-w-[138px] sm:px-3",
+                                statusFilter === 'undelivered'
+                                    ? "border-amber-400 ring-2 ring-amber-400/20"
+                                    : "border-slate-200/90 hover:border-slate-300"
+                            )}
+                        >
+                            <div className="flex min-w-0 items-center gap-2">
+                                <span className={cn(
+                                    "hidden h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors sm:flex",
+                                    statusFilter === 'undelivered' ? "bg-amber-500 text-white" : "bg-amber-50 text-amber-600"
+                                )}>
+                                    <Clock className="h-3.5 w-3.5" />
+                                </span>
+                                <span className="truncate text-xs font-medium text-slate-600">Por Entregar</span>
+                            </div>
+                            <span className="text-sm font-semibold tabular-nums text-amber-600">
+                                {statusCounts.undelivered}
+                            </span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setStatusFilter('warranty')}
+                            className={cn(
+                                "group flex items-center justify-between gap-2 rounded-xl border bg-white px-2.5 py-2 text-left shadow-sm transition-all sm:min-w-[126px] sm:px-3",
+                                statusFilter === 'warranty'
+                                    ? "border-emerald-400 ring-2 ring-emerald-400/20"
+                                    : "border-slate-200/90 hover:border-slate-300"
+                            )}
+                        >
+                            <div className="flex min-w-0 items-center gap-2">
+                                <span className={cn(
+                                    "hidden h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors sm:flex",
+                                    statusFilter === 'warranty' ? "bg-emerald-600 text-white" : "bg-emerald-50 text-emerald-600"
+                                )}>
+                                    <ShieldCheck className="h-3.5 w-3.5" />
+                                </span>
+                                <span className="truncate text-xs font-medium text-slate-600">Garantía</span>
+                            </div>
+                            <span className="text-sm font-semibold tabular-nums text-emerald-700">
+                                {statusCounts.warranty}
+                            </span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setStatusFilter('deleted')}
+                            className={cn(
+                                "col-span-2 group flex items-center justify-between gap-2 rounded-xl border bg-white px-2.5 py-2 text-left shadow-sm transition-all sm:col-span-1 sm:min-w-[128px] sm:px-3",
+                                statusFilter === 'deleted'
+                                    ? "border-slate-400 ring-2 ring-slate-400/20"
+                                    : "border-slate-200/90 hover:border-slate-300"
+                            )}
+                        >
+                            <div className="flex min-w-0 items-center gap-2">
+                                <span className={cn(
+                                    "hidden h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors sm:flex",
+                                    statusFilter === 'deleted' ? "bg-slate-600 text-white" : "bg-slate-100 text-slate-500"
+                                )}>
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                </span>
+                                <span className="truncate text-xs font-medium text-slate-600">Eliminados</span>
+                            </div>
+                            <span className="text-sm font-semibold tabular-nums text-slate-500">
+                                {statusCounts.deleted}
+                            </span>
+                        </button>
                     </div>
 
-                    <div className="flex w-full items-center gap-2 sm:w-auto">
+                    <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">
                         <ExportRepairsDialog repairs={repairJobs || []} />
                         <Button
                             size="sm"
@@ -353,129 +461,6 @@ function RepairsContent() {
                             <span>Nueva Reparación</span>
                         </Button>
                     </div>
-                </div>
-
-                {/* Tarjetas KPI compactas (mismo estilo de Inventario, 0 lecturas extra) */}
-                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
-                    <button
-                        type="button"
-                        onClick={() => setStatusFilter('all')}
-                        className={cn(
-                            "group flex items-center justify-between gap-2 rounded-xl border bg-white px-2.5 py-2 text-left shadow-sm transition-all sm:min-w-[140px] sm:px-3",
-                            statusFilter === 'all'
-                                ? "border-blue-500 ring-2 ring-blue-500/15"
-                                : "border-slate-200/90 hover:border-slate-300"
-                        )}
-                    >
-                        <div className="flex min-w-0 items-center gap-2">
-                            <span className={cn(
-                                "hidden h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors sm:flex",
-                                statusFilter === 'all' ? "bg-blue-600 text-white" : "bg-blue-50 text-blue-600"
-                            )}>
-                                <Layers className="h-3.5 w-3.5" />
-                            </span>
-                            <span className="truncate text-xs font-medium text-slate-600">Todas</span>
-                        </div>
-                        <span className="text-sm font-semibold tabular-nums text-slate-900">
-                            {statusCounts.all}
-                        </span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => setStatusFilter('unpaid')}
-                        className={cn(
-                            "group flex items-center justify-between gap-2 rounded-xl border bg-white px-2.5 py-2 text-left shadow-sm transition-all sm:min-w-[140px] sm:px-3",
-                            statusFilter === 'unpaid'
-                                ? "border-rose-400 ring-2 ring-rose-400/20"
-                                : "border-slate-200/90 hover:border-slate-300"
-                        )}
-                    >
-                        <div className="flex min-w-0 items-center gap-2">
-                            <span className={cn(
-                                "hidden h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors sm:flex",
-                                statusFilter === 'unpaid' ? "bg-rose-600 text-white" : "bg-rose-50 text-rose-600"
-                            )}>
-                                <DollarSign className="h-3.5 w-3.5" />
-                            </span>
-                            <span className="truncate text-xs font-medium text-slate-600">Por Cobrar</span>
-                        </div>
-                        <span className="text-sm font-semibold tabular-nums text-rose-600">
-                            {statusCounts.unpaid}
-                        </span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => setStatusFilter('undelivered')}
-                        className={cn(
-                            "group flex items-center justify-between gap-2 rounded-xl border bg-white px-2.5 py-2 text-left shadow-sm transition-all sm:min-w-[140px] sm:px-3",
-                            statusFilter === 'undelivered'
-                                ? "border-amber-400 ring-2 ring-amber-400/20"
-                                : "border-slate-200/90 hover:border-slate-300"
-                        )}
-                    >
-                        <div className="flex min-w-0 items-center gap-2">
-                            <span className={cn(
-                                "hidden h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors sm:flex",
-                                statusFilter === 'undelivered' ? "bg-amber-500 text-white" : "bg-amber-50 text-amber-600"
-                            )}>
-                                <Clock className="h-3.5 w-3.5" />
-                            </span>
-                            <span className="truncate text-xs font-medium text-slate-600">Por Entregar</span>
-                        </div>
-                        <span className="text-sm font-semibold tabular-nums text-amber-600">
-                            {statusCounts.undelivered}
-                        </span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => setStatusFilter('warranty')}
-                        className={cn(
-                            "group flex items-center justify-between gap-2 rounded-xl border bg-white px-2.5 py-2 text-left shadow-sm transition-all sm:min-w-[140px] sm:px-3",
-                            statusFilter === 'warranty'
-                                ? "border-emerald-400 ring-2 ring-emerald-400/20"
-                                : "border-slate-200/90 hover:border-slate-300"
-                        )}
-                    >
-                        <div className="flex min-w-0 items-center gap-2">
-                            <span className={cn(
-                                "hidden h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors sm:flex",
-                                statusFilter === 'warranty' ? "bg-emerald-600 text-white" : "bg-emerald-50 text-emerald-600"
-                            )}>
-                                <ShieldCheck className="h-3.5 w-3.5" />
-                            </span>
-                            <span className="truncate text-xs font-medium text-slate-600">Garantía</span>
-                        </div>
-                        <span className="text-sm font-semibold tabular-nums text-emerald-700">
-                            {statusCounts.warranty}
-                        </span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => setStatusFilter('deleted')}
-                        className={cn(
-                            "col-span-2 group flex items-center justify-between gap-2 rounded-xl border bg-white px-2.5 py-2 text-left shadow-sm transition-all sm:col-span-1 sm:min-w-[140px] sm:px-3",
-                            statusFilter === 'deleted'
-                                ? "border-slate-400 ring-2 ring-slate-400/20"
-                                : "border-slate-200/90 hover:border-slate-300"
-                        )}
-                    >
-                        <div className="flex min-w-0 items-center gap-2">
-                            <span className={cn(
-                                "hidden h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors sm:flex",
-                                statusFilter === 'deleted' ? "bg-slate-600 text-white" : "bg-slate-100 text-slate-500"
-                            )}>
-                                <Trash2 className="h-3.5 w-3.5" />
-                            </span>
-                            <span className="truncate text-xs font-medium text-slate-600">Eliminados</span>
-                        </div>
-                        <span className="text-sm font-semibold tabular-nums text-slate-500">
-                            {statusCounts.deleted}
-                        </span>
-                    </button>
                 </div>
 
                 <DataTable 

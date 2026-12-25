@@ -15,7 +15,8 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Eye, PackageCheck, MoreHorizontal, Edit, Trash2, DollarSign, Printer, ArrowUpDown, Loader2, History, Clock, FileText, Tag, StickyNote, Lock, CheckCircle, Check, ChevronRight, QrCode, Link2, MessageCircle, ShieldCheck, Wrench } from "lucide-react"
+import { Eye, PackageCheck, MoreHorizontal, Edit, Trash2, DollarSign, Printer, ArrowUpDown, Loader2, History, Clock, FileText, Tag, StickyNote, Lock, CheckCircle, Check, ChevronRight, ChevronLeft, QrCode, Link2, MessageCircle, ShieldCheck, Wrench } from "lucide-react"
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Badge } from "../ui/badge"
 import { useToast } from "@/hooks/use-toast"
 import {
@@ -313,6 +314,8 @@ export const ActionsCell = ({
     const [isDeliverDialogOpen, setIsDeliverDialogOpen] = useState(false);
     const [isDelivering, setIsDelivering] = useState(false);
     const [isUpdating, setIsUpdating] = useState(false);
+    const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+    const [mobileSheetView, setMobileSheetView] = useState<'main' | 'print' | 'tracking'>('main');
     const { bcvRate, parallelRate } = useCurrency();
 
     const estimatedCost = Number(repairJob.estimatedCost || 0);
@@ -893,17 +896,378 @@ export const ActionsCell = ({
         );
     }
 
+    const lockedForEdit = isFullyPaid || repairJob.status === 'Completado';
+    const showTrackingSection = profile?.showRepairQr !== false && profile?.enableRepairs !== false;
+
+    const handleMobileSheetOpenChange = (open: boolean) => {
+        setMobileSheetOpen(open);
+        if (!open) setMobileSheetView('main');
+    };
+
     return (
         <>
             <div className="flex items-center justify-end gap-1">
+                {mobile ? (
+                    <>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={() => {
+                                setMobileSheetView('main');
+                                setMobileSheetOpen(true);
+                            }}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white p-0 text-slate-600 hover:bg-slate-50"
+                        >
+                            <span className="sr-only">Abrir menú</span>
+                            <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+
+                        <Sheet open={mobileSheetOpen} onOpenChange={handleMobileSheetOpenChange}>
+                            <SheetContent
+                                side="bottom"
+                                className="rounded-t-2xl border-t border-slate-200 bg-white px-3.5 pt-2.5 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+                            >
+                                <div className="mx-auto mb-2.5 h-1 w-9 rounded-full bg-slate-200" />
+
+                                {mobileSheetView === 'main' && (
+                                    <div className="space-y-1.5">
+                                        <SheetHeader className="space-y-0 border-b border-slate-100 pb-2 pr-10 text-left">
+                                            <SheetTitle className="truncate text-xs font-medium text-slate-900">
+                                                {repairJob.customerName || "Reparación"}
+                                            </SheetTitle>
+                                            <p className="font-mono text-[10px] text-slate-400">
+                                                {repairJob.id || "—"}
+                                            </p>
+                                        </SheetHeader>
+
+                                        <div className="space-y-0.5 pt-0.5">
+                                            {!useTrackingFlow ? (
+                                                <>
+                                                    {!isFullyPaid &&
+                                                        repairJob.status !== 'Completado' &&
+                                                        repairJob.status !== 'Garantía' && (
+                                                            <>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={isUpdating || isDelivering}
+                                                                    onClick={() => {
+                                                                        setMobileSheetOpen(false);
+                                                                        handlePay();
+                                                                    }}
+                                                                    className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-normal text-slate-700 active:bg-slate-100 disabled:opacity-50"
+                                                                >
+                                                                    <DollarSign className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                                                                    <span>Cobrar saldo (${remainingBalance.toFixed(2)})</span>
+                                                                </button>
+                                                                {hasBatch && (
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={isUpdating || isDelivering}
+                                                                        onClick={() => {
+                                                                            setMobileSheetOpen(false);
+                                                                            void handlePayBatch();
+                                                                        }}
+                                                                        className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-normal text-slate-700 active:bg-slate-100 disabled:opacity-50"
+                                                                    >
+                                                                        <DollarSign className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                                                                        <span>
+                                                                            {batchCountHint
+                                                                                ? `Cobrar lote (${batchCountHint} equipos)`
+                                                                                : "Cobrar lote completo"}
+                                                                        </span>
+                                                                    </button>
+                                                                )}
+                                                            </>
+                                                        )}
+                                                    {isFullyPaid &&
+                                                        repairJob.status !== 'Completado' &&
+                                                        repairJob.status !== 'Garantía' && (
+                                                            <button
+                                                                type="button"
+                                                                disabled={isUpdating || isDelivering}
+                                                                onClick={() => {
+                                                                    setMobileSheetOpen(false);
+                                                                    setIsDeliverDialogOpen(true);
+                                                                }}
+                                                                className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-normal text-slate-700 active:bg-slate-100 disabled:opacity-50"
+                                                            >
+                                                                <PackageCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                                                                <span>Por entregar</span>
+                                                            </button>
+                                                        )}
+                                                </>
+                                            ) : (
+                                                <>
+                                                    {repairJob.status === 'Listo' ? (
+                                                        <button
+                                                            type="button"
+                                                            disabled={isUpdating || isDelivering}
+                                                            onClick={() => {
+                                                                setMobileSheetOpen(false);
+                                                                setIsDeliverDialogOpen(true);
+                                                            }}
+                                                            className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-normal text-slate-700 active:bg-slate-100 disabled:opacity-50"
+                                                        >
+                                                            <PackageCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                                                            <span>Entregar</span>
+                                                        </button>
+                                                    ) : repairJob.status === 'Pendiente' ? (
+                                                        <button
+                                                            type="button"
+                                                            disabled={isUpdating}
+                                                            onClick={() => {
+                                                                setMobileSheetOpen(false);
+                                                                void handleMarkInRepair();
+                                                            }}
+                                                            className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-normal text-slate-700 active:bg-slate-100 disabled:opacity-50"
+                                                        >
+                                                            <Wrench className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                                                            <span>Marcar en reparación</span>
+                                                        </button>
+                                                    ) : null}
+
+                                                    {hasPendingDebt &&
+                                                        repairJob.status !== 'Completado' &&
+                                                        repairJob.status !== 'Garantía' && (
+                                                            <>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={isUpdating || isDelivering}
+                                                                    onClick={() => {
+                                                                        setMobileSheetOpen(false);
+                                                                        handlePay();
+                                                                    }}
+                                                                    className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-normal text-slate-700 active:bg-slate-100 disabled:opacity-50"
+                                                                >
+                                                                    <DollarSign className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                                                                    <span>Cobrar saldo (${remainingBalance.toFixed(2)})</span>
+                                                                </button>
+                                                                {hasBatch && (
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={isUpdating || isDelivering}
+                                                                        onClick={() => {
+                                                                            setMobileSheetOpen(false);
+                                                                            void handlePayBatch();
+                                                                        }}
+                                                                        className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-normal text-slate-700 active:bg-slate-100 disabled:opacity-50"
+                                                                    >
+                                                                        <DollarSign className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                                                                        <span>
+                                                                            {batchCountHint
+                                                                                ? `Cobrar lote (${batchCountHint} equipos)`
+                                                                                : "Cobrar lote completo"}
+                                                                        </span>
+                                                                    </button>
+                                                                )}
+                                                            </>
+                                                        )}
+                                                </>
+                                            )}
+
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setMobileSheetOpen(false);
+                                                    (table.options.meta as any)?.onEditRepair?.(repairJob);
+                                                }}
+                                                className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-normal text-slate-700 active:bg-slate-100"
+                                            >
+                                                {lockedForEdit ? (
+                                                    <>
+                                                        <Eye className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                                                        <span>Ver detalle</span>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <Edit className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                                                        <span>Editar</span>
+                                                    </>
+                                                )}
+                                            </button>
+
+                                            {showTrackingSection && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setMobileSheetView('tracking')}
+                                                    className="flex h-9 w-full items-center justify-between gap-2.5 rounded-lg px-2.5 text-left text-xs font-normal text-slate-700 active:bg-slate-100"
+                                                >
+                                                    <span className="flex items-center gap-2.5">
+                                                        <QrCode className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                                                        <span>Seguimiento</span>
+                                                    </span>
+                                                    <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+                                                </button>
+                                            )}
+
+                                            <button
+                                                type="button"
+                                                onClick={() => setMobileSheetView('print')}
+                                                className="flex h-9 w-full items-center justify-between gap-2.5 rounded-lg px-2.5 text-left text-xs font-normal text-slate-700 active:bg-slate-100"
+                                            >
+                                                <span className="flex items-center gap-2.5">
+                                                    <Printer className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                                                    <span>Imprimir</span>
+                                                </span>
+                                                <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+                                            </button>
+
+                                            <div className="my-1 border-t border-slate-100" />
+
+                                            <AdminAuthDialog
+                                                actionType="deleteRepairs"
+                                                onAuthorized={() => {
+                                                    setMobileSheetOpen(false);
+                                                    setIsDeleteDialogOpen(true);
+                                                }}
+                                            >
+                                                <button
+                                                    type="button"
+                                                    className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-normal text-rose-600 active:bg-rose-50"
+                                                >
+                                                    <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                                                    <span>Eliminar</span>
+                                                </button>
+                                            </AdminAuthDialog>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {mobileSheetView === 'print' && (
+                                    <div className="space-y-1.5">
+                                        <div className="flex items-center gap-1.5 border-b border-slate-100 pb-2 pr-10">
+                                            <button
+                                                type="button"
+                                                onClick={() => setMobileSheetView('main')}
+                                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 active:bg-slate-200/70"
+                                                aria-label="Volver"
+                                            >
+                                                <ChevronLeft className="h-3.5 w-3.5" />
+                                            </button>
+                                            <SheetTitle className="text-xs font-medium text-slate-900">
+                                                Imprimir tickets
+                                            </SheetTitle>
+                                        </div>
+
+                                        <div className="space-y-0.5 pt-0.5">
+                                            {hasBatch && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setMobileSheetOpen(false);
+                                                        void onPrintBatchCustomer();
+                                                    }}
+                                                    className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-normal text-slate-700 active:bg-slate-100"
+                                                >
+                                                    <FileText className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                                                    <span>
+                                                        {batchCountHint
+                                                            ? `Nota del lote (${batchCountHint} equipos)`
+                                                            : "Nota del lote (todos)"}
+                                                    </span>
+                                                </button>
+                                            )}
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setMobileSheetOpen(false);
+                                                    onPrintAll();
+                                                }}
+                                                className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-normal text-slate-700 active:bg-slate-100"
+                                            >
+                                                <Printer className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                                                <span>Imprimir todo (3)</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setMobileSheetOpen(false);
+                                                    onPrintCustomer();
+                                                }}
+                                                className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-normal text-slate-700 active:bg-slate-100"
+                                            >
+                                                <FileText className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                                                <span>Nota de entrega</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setMobileSheetOpen(false);
+                                                    onPrintInternal();
+                                                }}
+                                                className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-normal text-slate-700 active:bg-slate-100"
+                                            >
+                                                <StickyNote className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                                                <span>Control interno</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setMobileSheetOpen(false);
+                                                    onPrintSticker();
+                                                }}
+                                                className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-normal text-slate-700 active:bg-slate-100"
+                                            >
+                                                <Tag className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                                                <span>Etiqueta de equipo</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {mobileSheetView === 'tracking' && (
+                                    <div className="space-y-1.5">
+                                        <div className="flex items-center gap-1.5 border-b border-slate-100 pb-2 pr-10">
+                                            <button
+                                                type="button"
+                                                onClick={() => setMobileSheetView('main')}
+                                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 active:bg-slate-200/70"
+                                                aria-label="Volver"
+                                            >
+                                                <ChevronLeft className="h-3.5 w-3.5" />
+                                            </button>
+                                            <SheetTitle className="text-xs font-medium text-slate-900">
+                                                Seguimiento QR
+                                            </SheetTitle>
+                                        </div>
+
+                                        <div className="space-y-0.5 pt-0.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setMobileSheetOpen(false);
+                                                    void handleCopyTrackingLink();
+                                                }}
+                                                className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-normal text-slate-700 active:bg-slate-100"
+                                            >
+                                                <Link2 className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                                                <span>Copiar enlace</span>
+                                            </button>
+                                            {repairJob.customerPhone && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setMobileSheetOpen(false);
+                                                        void handleWhatsAppTracking();
+                                                    }}
+                                                    className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-normal text-slate-700 active:bg-slate-100"
+                                                >
+                                                    <MessageCircle className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                                                    <span>Enviar por WhatsApp</span>
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+                            </SheetContent>
+                        </Sheet>
+                    </>
+                ) : (
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                     <Button
                         variant="ghost"
-                        className={cn(
-                            "h-8 w-8 p-0",
-                            mobile && "inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50",
-                        )}
+                        className="h-8 w-8 p-0"
                     >
                         <span className="sr-only">Abrir menú</span>
                         <MoreHorizontal className="h-4 w-4" />
@@ -922,11 +1286,11 @@ export const ActionsCell = ({
                                             <DropdownMenuItem
                                                 onSelect={() => handlePay()}
                                                 disabled={isUpdating || isDelivering}
-                                                className="text-amber-600 font-bold bg-amber-50/50"
+                                                className="text-xs font-normal text-slate-700"
                                                 title="Cobra el saldo pendiente del cliente"
                                             >
-                                                <DollarSign className="mr-2 h-4 w-4" />
-                                                Cobrar Saldo (${remainingBalance.toFixed(2)})
+                                                <DollarSign className="mr-2 h-3.5 w-3.5 text-emerald-600" />
+                                                Cobrar saldo (${remainingBalance.toFixed(2)})
                                             </DropdownMenuItem>
                                             {hasBatch && (
                                                 <DropdownMenuItem
@@ -934,10 +1298,10 @@ export const ActionsCell = ({
                                                         void handlePayBatch();
                                                     }}
                                                     disabled={isUpdating || isDelivering}
-                                                    className="text-blue-700 font-bold bg-blue-50/50"
+                                                    className="text-xs font-normal text-slate-700"
                                                     title="Cobra juntos todos los equipos con saldo de este lote"
                                                 >
-                                                    <DollarSign className="mr-2 h-4 w-4 text-blue-600" />
+                                                    <DollarSign className="mr-2 h-3.5 w-3.5 text-slate-500" />
                                                     {batchCountHint
                                                         ? `Cobrar lote (${batchCountHint} equipos)`
                                                         : "Cobrar lote completo"}
@@ -951,9 +1315,9 @@ export const ActionsCell = ({
                                         <DropdownMenuItem
                                             onSelect={() => setIsDeliverDialogOpen(true)}
                                             disabled={isUpdating || isDelivering}
-                                            className="text-blue-700 font-bold bg-blue-50/60"
+                                            className="text-xs font-normal text-slate-700"
                                         >
-                                            <PackageCheck className="mr-2 h-4 w-4 text-blue-600" />
+                                            <PackageCheck className="mr-2 h-3.5 w-3.5 text-emerald-600" />
                                             Por entregar
                                         </DropdownMenuItem>
                                     )}
@@ -964,28 +1328,19 @@ export const ActionsCell = ({
                                     <DropdownMenuItem
                                         onSelect={() => setIsDeliverDialogOpen(true)}
                                         disabled={isUpdating || isDelivering}
-                                        className="text-emerald-700 font-bold bg-emerald-50/60"
+                                        className="text-xs font-normal text-slate-700"
                                     >
-                                        <PackageCheck className="mr-2 h-4 w-4 text-emerald-600" />
+                                        <PackageCheck className="mr-2 h-3.5 w-3.5 text-emerald-600" />
                                         Entregar
                                     </DropdownMenuItem>
                                 ) : repairJob.status === 'Pendiente' ? (
                                     <DropdownMenuItem
                                         onSelect={() => void handleMarkInRepair()}
                                         disabled={isUpdating}
-                                        className="text-blue-700 font-bold bg-blue-50/60"
+                                        className="text-xs font-normal text-slate-700"
                                     >
-                                        <Wrench className="mr-2 h-4 w-4 text-blue-600" />
+                                        <Wrench className="mr-2 h-3.5 w-3.5 text-slate-500" />
                                         Marcar en reparación
-                                    </DropdownMenuItem>
-                                ) : (repairJob.status === 'En reparación' || repairJob.status === 'Pagado') ? (
-                                    <DropdownMenuItem
-                                        onSelect={() => void handleMarkReady()}
-                                        disabled={isUpdating}
-                                        className="text-blue-700 font-bold bg-blue-50/60"
-                                    >
-                                        <CheckCircle className="mr-2 h-4 w-4 text-blue-600" />
-                                        Marcar Listo
                                     </DropdownMenuItem>
                                 ) : null}
 
@@ -996,11 +1351,11 @@ export const ActionsCell = ({
                                             <DropdownMenuItem
                                                 onSelect={() => handlePay()}
                                                 disabled={isUpdating || isDelivering}
-                                                className="text-amber-600 font-bold bg-amber-50/50"
+                                                className="text-xs font-normal text-slate-700"
                                                 title="Cobra el saldo pendiente del cliente"
                                             >
-                                                <DollarSign className="mr-2 h-4 w-4" />
-                                                Cobrar Saldo (${remainingBalance.toFixed(2)})
+                                                <DollarSign className="mr-2 h-3.5 w-3.5 text-emerald-600" />
+                                                Cobrar saldo (${remainingBalance.toFixed(2)})
                                             </DropdownMenuItem>
                                             {hasBatch && (
                                                 <DropdownMenuItem
@@ -1008,10 +1363,10 @@ export const ActionsCell = ({
                                                         void handlePayBatch();
                                                     }}
                                                     disabled={isUpdating || isDelivering}
-                                                    className="text-blue-700 font-bold bg-blue-50/50"
+                                                    className="text-xs font-normal text-slate-700"
                                                     title="Cobra juntos todos los equipos con saldo de este lote"
                                                 >
-                                                    <DollarSign className="mr-2 h-4 w-4 text-blue-600" />
+                                                    <DollarSign className="mr-2 h-3.5 w-3.5 text-slate-500" />
                                                     {batchCountHint
                                                         ? `Cobrar lote (${batchCountHint} equipos)`
                                                         : "Cobrar lote completo"}
@@ -1030,13 +1385,17 @@ export const ActionsCell = ({
                                 <DropdownMenuItem
                                     onSelect={() => (table.options.meta as any)?.onEditRepair?.(repairJob)}
                                     title="Ver el detalle (solo lectura)"
+                                    className="text-xs font-normal text-slate-700"
                                 >
-                                    <Eye className="mr-2 h-4 w-4" />
+                                    <Eye className="mr-2 h-3.5 w-3.5 text-slate-500" />
                                     Ver
                                 </DropdownMenuItem>
                             ) : (
-                                <DropdownMenuItem onSelect={() => (table.options.meta as any)?.onEditRepair?.(repairJob)}>
-                                    <Edit className="mr-2 h-4 w-4" />
+                                <DropdownMenuItem
+                                    onSelect={() => (table.options.meta as any)?.onEditRepair?.(repairJob)}
+                                    className="text-xs font-normal text-slate-700"
+                                >
+                                    <Edit className="mr-2 h-3.5 w-3.5 text-slate-500" />
                                     Editar
                                 </DropdownMenuItem>
                             );
@@ -1044,30 +1403,32 @@ export const ActionsCell = ({
 
                         <DropdownMenuSeparator />
 
-                        {profile?.showRepairQr !== false && profile?.enableRepairs !== false && (
+                        {showTrackingSection && (
                             <DropdownMenuSub>
-                                <DropdownMenuSubTrigger>
-                                    <QrCode className="mr-2 h-4 w-4 text-blue-600" />
+                                <DropdownMenuSubTrigger className="text-xs font-normal text-slate-700">
+                                    <QrCode className="mr-2 h-3.5 w-3.5 text-slate-500" />
                                     Seguimiento
                                 </DropdownMenuSubTrigger>
                                 <DropdownMenuSubContent>
                                     <DropdownMenuItem
+                                        className="text-xs font-normal text-slate-700"
                                         onSelect={(event) => {
                                             event.preventDefault();
                                             void handleCopyTrackingLink();
                                         }}
                                     >
-                                        <Link2 className="mr-2 h-4 w-4" />
+                                        <Link2 className="mr-2 h-3.5 w-3.5 text-slate-500" />
                                         Copiar enlace
                                     </DropdownMenuItem>
                                     {repairJob.customerPhone && (
                                         <DropdownMenuItem
+                                            className="text-xs font-normal text-slate-700"
                                             onSelect={(event) => {
                                                 event.preventDefault();
                                                 void handleWhatsAppTracking();
                                             }}
                                         >
-                                            <MessageCircle className="mr-2 h-4 w-4 text-emerald-600" />
+                                            <MessageCircle className="mr-2 h-3.5 w-3.5 text-emerald-600" />
                                             Enviar por WhatsApp
                                         </DropdownMenuItem>
                                     )}
@@ -1076,8 +1437,8 @@ export const ActionsCell = ({
                         )}
 
                         <DropdownMenuSub>
-                            <DropdownMenuSubTrigger>
-                                <Printer className="mr-2 h-4 w-4 text-primary" />
+                            <DropdownMenuSubTrigger className="text-xs font-normal text-slate-700">
+                                <Printer className="mr-2 h-3.5 w-3.5 text-slate-500" />
                                 Imprimir
                             </DropdownMenuSubTrigger>
                             <DropdownMenuSubContent>
@@ -1087,9 +1448,9 @@ export const ActionsCell = ({
                                             onSelect={() => {
                                                 void onPrintBatchCustomer();
                                             }}
-                                            className="font-semibold text-blue-700"
+                                            className="text-xs font-normal text-slate-700"
                                         >
-                                            <FileText className="mr-2 h-4 w-4 text-blue-600" />
+                                            <FileText className="mr-2 h-3.5 w-3.5 text-slate-500" />
                                             {batchCountHint
                                                 ? `Nota del lote (${batchCountHint} equipos)`
                                                 : "Nota del lote (todos)"}
@@ -1097,21 +1458,21 @@ export const ActionsCell = ({
                                         <DropdownMenuSeparator />
                                     </>
                                 )}
-                                <DropdownMenuItem onSelect={() => onPrintAll()}>
-                                    <Printer className="mr-2 h-4 w-4 text-primary" />
+                                <DropdownMenuItem className="text-xs font-normal text-slate-700" onSelect={() => onPrintAll()}>
+                                    <Printer className="mr-2 h-3.5 w-3.5 text-slate-500" />
                                     Imprimir todo (3)
                                 </DropdownMenuItem>
                                 <DropdownMenuSeparator />
-                                <DropdownMenuItem onSelect={() => onPrintCustomer()}>
-                                    <FileText className="mr-2 h-4 w-4 opacity-70" />
+                                <DropdownMenuItem className="text-xs font-normal text-slate-700" onSelect={() => onPrintCustomer()}>
+                                    <FileText className="mr-2 h-3.5 w-3.5 text-slate-500" />
                                     Nota de entrega
                                 </DropdownMenuItem>
-                                <DropdownMenuItem onSelect={() => onPrintInternal()}>
-                                    <StickyNote className="mr-2 h-4 w-4 opacity-70" />
+                                <DropdownMenuItem className="text-xs font-normal text-slate-700" onSelect={() => onPrintInternal()}>
+                                    <StickyNote className="mr-2 h-3.5 w-3.5 text-slate-500" />
                                     Control interno
                                 </DropdownMenuItem>
-                                <DropdownMenuItem onSelect={() => onPrintSticker()}>
-                                    <Tag className="mr-2 h-4 w-4 opacity-70" />
+                                <DropdownMenuItem className="text-xs font-normal text-slate-700" onSelect={() => onPrintSticker()}>
+                                    <Tag className="mr-2 h-3.5 w-3.5 text-slate-500" />
                                     Etiqueta de equipo
                                 </DropdownMenuItem>
                             </DropdownMenuSubContent>
@@ -1119,13 +1480,14 @@ export const ActionsCell = ({
 
                         <DropdownMenuSeparator />
                         <AdminAuthDialog actionType="deleteRepairs" onAuthorized={() => setIsDeleteDialogOpen(true)}>
-                            <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={(e) => { e.preventDefault(); }}>
-                                <Trash2 className="mr-2 h-4 w-4" />
+                            <DropdownMenuItem className="text-xs font-normal text-rose-600 focus:text-rose-700" onSelect={(e) => { e.preventDefault(); }}>
+                                <Trash2 className="mr-2 h-3.5 w-3.5" />
                                 Eliminar
                             </DropdownMenuItem>
                         </AdminAuthDialog>
                     </DropdownMenuContent>
                 </DropdownMenu>
+                )}
             </div>
 
             {/* Modal de confirmación de entrega segura */}

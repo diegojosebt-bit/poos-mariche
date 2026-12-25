@@ -27,6 +27,7 @@ type CashReconciliationDialogProps = {
   openSales: Sale[];
   targetCashierId?: string;
   targetCashierName?: string;
+  compact?: boolean;
 };
 
 const paymentMethodsOrder: PaymentMethod[] = [
@@ -39,7 +40,7 @@ const paymentMethodsOrder: PaymentMethod[] = [
   'USDT / Crypto',
 ];
 
-export function CashReconciliationDialog({ openSales, targetCashierId, targetCashierName }: CashReconciliationDialogProps) {
+export function CashReconciliationDialog({ openSales, targetCashierId, targetCashierName, compact = false }: CashReconciliationDialogProps) {
   const { firestore, user } = useFirebase();
   const { toast } = useToast();
   const { updateCachedItem, addItemToCache, setSettings, settings, profile, activeOperator, registerName } = useDashboardStore();
@@ -401,60 +402,95 @@ export function CashReconciliationDialog({ openSales, targetCashierId, targetCas
 
   return (
     <Dialog open={isOpen} onOpenChange={handleDialogOpenChange}>
-      <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 sm:p-4 shadow-sm space-y-3">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue-200/80 bg-blue-50 text-blue-600">
-              <DoorClosed className="h-4 w-4" />
+      {compact ? (
+        <div className="flex flex-1 items-center gap-2 sm:flex-none shrink-0">
+          {transactionCount > 0 && (
+            <span
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-2.5 h-9 text-xs tabular-nums text-slate-600 shadow-2xs"
+              title={
+                cashierMode
+                  ? `Estimado en gaveta de ${closingCashierName}`
+                  : "Estimado en ventas abiertas por arquear"
+              }
+            >
+              <span className="font-semibold text-slate-900">${formatCurrency(netExpectedInUSD)}</span>
+              {hasOldSales && (
+                <span
+                  className="h-2 w-2 rounded-full bg-amber-500"
+                  title="Tienes ventas pendientes de días anteriores sin cerrar"
+                />
+              )}
             </span>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-semibold text-slate-900">Cierre de Caja</h2>
-                {cashierMode && (
-                  <span className="inline-flex items-center rounded-full border border-blue-200/80 bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700">
-                    {closingCashierName}
-                  </span>
-                )}
-              </div>
-              <p className="text-[11px] text-slate-500 truncate">
-                {cashierMode
-                  ? `Gaveta individual de ${closingCashierName} lista para arquear`
-                  : "Ventas abiertas listas para arquear"}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center lg:gap-3">
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-2">
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/75 px-3 py-2 sm:py-1.5 text-xs">
-                <span className="text-slate-500 truncate">Por procesar</span>
-                <span className="font-semibold tabular-nums text-slate-900 shrink-0">{transactionCount}</span>
-              </div>
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-blue-200/80 bg-blue-50/50 px-3 py-2 sm:py-1.5 text-xs">
-                <span className="text-slate-500 truncate">Estimado</span>
-                <span className="font-semibold tabular-nums text-blue-700 shrink-0">${formatCurrency(netExpectedInUSD)}</span>
-              </div>
-            </div>
-
-            <DialogTrigger asChild>
-              <Button
-                className="h-10 sm:h-9 w-full sm:w-auto shrink-0 rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 px-4 text-xs font-semibold text-white shadow-sm shadow-emerald-500/20"
-                disabled={transactionCount === 0}
-              >
-                <DoorClosed className="mr-1.5 h-4 w-4" />
-                Cierre de Turno
-              </Button>
-            </DialogTrigger>
-          </div>
+          )}
+          <DialogTrigger asChild>
+            <Button
+              size="sm"
+              className="h-9 flex-1 sm:flex-none shrink-0 gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 px-3.5 text-xs font-semibold text-white shadow-sm shadow-emerald-500/20"
+              disabled={transactionCount === 0}
+              title={
+                transactionCount === 0
+                  ? "No hay ventas abiertas para arquear"
+                  : `Arquear ${transactionCount} ventas (${cashierMode ? closingCashierName : "Turno"})`
+              }
+            >
+              <DoorClosed className="h-3.5 w-3.5 shrink-0" />
+              <span>Cierre de Turno</span>
+              {transactionCount > 0 && (
+                <span className="rounded-full bg-white/20 px-1.5 py-px text-[10px] font-bold tabular-nums">
+                  {transactionCount}
+                </span>
+              )}
+            </Button>
+          </DialogTrigger>
         </div>
+      ) : (
+        <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 sm:p-4 shadow-sm space-y-3">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-semibold text-slate-900">Cierre de Caja</h2>
+                  {cashierMode && (
+                    <span className="inline-flex items-center rounded-full border border-blue-200/80 bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700">
+                      {closingCashierName}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
 
-        {hasOldSales && (
-          <div className="flex items-center gap-2 rounded-xl border border-amber-200/90 bg-amber-50/80 px-3 py-2 text-[11px] font-medium text-amber-800">
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-            <span>Tienes ventas pendientes de días anteriores sin cerrar.</span>
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center lg:gap-3">
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-2">
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/75 px-3 py-2 sm:py-1.5 text-xs">
+                  <span className="text-slate-500 truncate">Por procesar</span>
+                  <span className="font-semibold tabular-nums text-slate-900 shrink-0">{transactionCount}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-blue-200/80 bg-blue-50/50 px-3 py-2 sm:py-1.5 text-xs">
+                  <span className="text-slate-500 truncate">Estimado</span>
+                  <span className="font-semibold tabular-nums text-blue-700 shrink-0">${formatCurrency(netExpectedInUSD)}</span>
+                </div>
+              </div>
+
+              <DialogTrigger asChild>
+                <Button
+                  className="h-10 sm:h-9 w-full sm:w-auto shrink-0 rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 px-4 text-xs font-semibold text-white shadow-sm shadow-emerald-500/20"
+                  disabled={transactionCount === 0}
+                >
+                  <DoorClosed className="mr-1.5 h-4 w-4" />
+                  Cierre de Turno
+                </Button>
+              </DialogTrigger>
+            </div>
           </div>
-        )}
-      </div>
+
+          {hasOldSales && (
+            <div className="flex items-center gap-2 rounded-xl border border-amber-200/90 bg-amber-50/80 px-3 py-2 text-[11px] font-medium text-amber-800">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+              <span>Tienes ventas pendientes de días anteriores sin cerrar.</span>
+            </div>
+          )}
+        </div>
+      )}
 
       <DialogContent
         className="w-[calc(100%-1.5rem)] sm:max-w-3xl max-h-[90dvh] flex flex-col gap-0 p-0 sm:p-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"

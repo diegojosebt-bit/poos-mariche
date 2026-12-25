@@ -584,17 +584,9 @@ function SettingsContent() {
 
     return (
         <div className="min-h-0 flex-1 bg-white">
-            <main className="w-full max-w-5xl mx-auto space-y-6 px-4 py-5 pb-28 sm:px-6 sm:py-6 md:pb-24">
+            <main className="w-full max-w-5xl mx-auto space-y-7 px-4 pt-6 pb-28 sm:px-7 sm:pt-8 md:pb-24">
                 {/* 1. CABECERA LIMPIA Y BARRA DE 5 PESTAÑAS EN FILA CON INDICADOR DE DESPLAZAMIENTO */}
-                <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200/80 pb-4">
-                    <div className="min-w-0">
-                        <h1 className="truncate text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
-                            Configuración
-                        </h1>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                            Negocio, impresión, cajeros, respaldos y documentación legal
-                        </p>
-                    </div>
+                <div className="flex items-center justify-start border-b border-slate-200/80 pb-3.5">
 
                     {/* Barra de pestañas sin contenedor gris ni punto, solo fondo del botón activo */}
                     <div className="relative w-full sm:w-auto">

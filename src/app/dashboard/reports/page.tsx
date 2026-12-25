@@ -106,37 +106,8 @@ function ReportsContent() {
     const isDetailedLoaded = (cachedProducts || fetchedProducts) && (cachedRepairs || fetchedRepairs);
 
     return (
-        <div className="flex-1 bg-slate-100/70 min-h-0">
-            <main className="mx-auto flex w-full max-w-7xl flex-col gap-5 p-3 sm:p-6">
-                {/* Encabezado ejecutivo integrado */}
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-200/80 bg-blue-50 text-blue-600 shadow-sm">
-                            <BarChart3 className="h-5 w-5" />
-                        </div>
-                        <div className="min-w-0">
-                            <h1 className="truncate text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
-                                Reportes y Cierre
-                            </h1>
-                            <p className="text-xs text-slate-500">
-                                Flujo de caja, rentabilidad por periodo, cierres y movimientos
-                            </p>
-                        </div>
-                    </div>
-
-                    {!isDetailedLoaded && !enableDetailedAnalytics && (
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setEnableDetailedAnalytics(true)}
-                            className="h-10 w-full sm:h-9 sm:w-auto gap-1.5 rounded-xl border-blue-200 bg-white px-3.5 text-xs font-medium text-blue-700 shadow-sm hover:bg-blue-50 hover:text-blue-800"
-                        >
-                            <BarChart3 className="w-3.5 h-3.5" />
-                            <span>Cargar análisis detallado</span>
-                        </Button>
-                    )}
-                </div>
-
+        <div className="flex-1 bg-[#F4F6FA] min-h-0">
+            <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-3.5 pt-5 pb-6 sm:px-7 sm:pt-7 sm:pb-8">
                 <ReportsView 
                     sales={sales || []} 
                     products={products} 
@@ -147,6 +118,20 @@ function ReportsContent() {
                     salesHasMore={usePaged ? pagedSales.hasMore : false}
                     salesLoadingMore={pagedSales.isLoadingMore}
                     onLoadMoreSales={usePaged ? () => { void pagedSales.loadMore(); } : undefined}
+                    headerAction={
+                        !isDetailedLoaded && !enableDetailedAnalytics ? (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setEnableDetailedAnalytics(true)}
+                                title="Cargar análisis detallado de productos y reparaciones"
+                                className="h-9 shrink-0 gap-1.5 rounded-xl border-[#E5E7EB] bg-white px-2.5 text-xs font-medium text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-slate-900"
+                            >
+                                <BarChart3 className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                                <span>Detallado</span>
+                            </Button>
+                        ) : undefined
+                    }
                 />
             </main>
         </div>
