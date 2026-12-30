@@ -59,6 +59,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { SecurityGate } from "@/components/security-gate";
+import { useDashboardStore } from "@/contexts/dashboard-context";
 import { ensureOnline } from "@/lib/offline-guard";
 import { normalizeAnnouncements, newAnnouncement, type AnnouncementItem, type AnnouncementType } from "@/lib/announcements";
 
@@ -343,7 +344,7 @@ function AnnouncementEditor() {
                     </Button>
 
                     <Button
-                        className="h-10 w-full rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 text-xs font-semibold text-white shadow-sm transition-opacity hover:opacity-95"
+                        className="h-10 w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-semibold text-white shadow-2xs transition-colors"
                         onClick={handleSave}
                         disabled={isSaving}
                     >
@@ -839,27 +840,29 @@ function UserEditDialog({
 
 function AdminContent() {
     const { firestore, user: currentUser, auth } = useFirebase();
+    const { profile } = useDashboardStore();
     const { toast } = useToast();
     const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
     const [userToDelete, setUserToDelete] = useState<UserProfile | null>(null);
     const [isSyncing, setIsSyncing] = useState(false);
     const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
     const [searchQuery, setSearchQuery] = useState("");
+    const isSuperAdmin = profile?.isAdmin === true;
 
     // GATILLO DE SEGURIDAD Y CACHE (0 Lecturas al navegar gracias al useCollection global)
     const usersCollection = useMemoFirebase(
-        () => (firestore && currentUser ? query(collection(firestore, "users"), limit(100)) : null),
-        [firestore, currentUser?.uid]
+        () => (firestore && currentUser && isSuperAdmin ? query(collection(firestore, "users"), limit(100)) : null),
+        [firestore, currentUser?.uid, isSuperAdmin]
     );
     const { data: users, isLoading, refetch, mutate } = useCollection<UserProfile>(usersCollection);
 
     // El panel de admin necesita la lista REAL de negocios, no la copia de
     // IndexedDB: se fuerza una lectura de servidor al entrar (5–100 docs).
     useEffect(() => {
-        if (!currentUser) return;
+        if (!currentUser || !isSuperAdmin) return;
         void refetch();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [currentUser?.uid]);
+    }, [currentUser?.uid, isSuperAdmin]);
 
     // Métricas en RAM (0 lecturas extra)
     const stats = useMemo(() => {

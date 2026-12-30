@@ -7,7 +7,9 @@ import {
     Loader2,
     Trash2,
     ChevronRight,
+    ChevronDown,
 } from "lucide-react";
+import { SmoothCollapse } from "@/components/ui/smooth-collapse";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { z } from "zod";
@@ -202,6 +204,8 @@ function SettingsContent() {
     const [isExportingInventory, setIsExportingInventory] = useState(false);
     const [exportInventoryConfirmOpen, setExportInventoryConfirmOpen] = useState(false);
     const [isProcessingLogo, setIsProcessingLogo] = useState(false);
+    const [pagoMovilOpen, setPagoMovilOpen] = useState(false);
+    const [policiesOpen, setPoliciesOpen] = useState(false);
     const logoInputRef = useRef<HTMLInputElement | null>(null);
 
     const settingsRef = useMemoFirebase(
@@ -723,17 +727,40 @@ function SettingsContent() {
                                         />
                                     </div>
 
-                                    {/* Pago Móvil integrado de forma compacta */}
-                                    <div className="mt-4 border-t border-slate-200/80 pt-4 space-y-3">
+                                    {/* Pago Móvil en bloque desplegable compacto */}
+                                    <div className="mt-4 border-t border-slate-200/80 pt-3">
                                         <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <div>
-                                                <p className="text-xs font-semibold text-slate-900">
-                                                    Pago Móvil del negocio
-                                                </p>
-                                                <p className="text-[11px] text-slate-500">
-                                                    Se muestra en el seguimiento QR si hay saldo pendiente
-                                                </p>
-                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setPagoMovilOpen((prev) => !prev)}
+                                                className="flex items-center gap-2 text-left group min-w-0"
+                                            >
+                                                <ChevronDown
+                                                    className={cn(
+                                                        "h-4 w-4 text-slate-400 transition-transform duration-200 shrink-0 group-hover:text-slate-600",
+                                                        pagoMovilOpen && "rotate-180 text-slate-700"
+                                                    )}
+                                                />
+                                                <div className="min-w-0">
+                                                    <div className="flex items-center gap-2">
+                                                        <p className="text-xs font-semibold text-slate-900">
+                                                            Pago Móvil del negocio
+                                                        </p>
+                                                        {profileForm.watch("showPagoMovilOnRepairTracking") ? (
+                                                            <span className="rounded-full bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+                                                                Activo en QR
+                                                            </span>
+                                                        ) : (
+                                                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500">
+                                                                Opcional
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <p className="text-[11px] text-slate-500">
+                                                        Se muestra en el seguimiento QR si hay saldo pendiente
+                                                    </p>
+                                                </div>
+                                            </button>
                                             {profile && profile.enableRepairs !== false && (
                                                 <FormField
                                                     control={profileForm.control}
@@ -745,7 +772,10 @@ function SettingsContent() {
                                                             </span>
                                                             <Switch
                                                                 checked={Boolean(field.value)}
-                                                                onCheckedChange={field.onChange}
+                                                                onCheckedChange={(checked) => {
+                                                                    field.onChange(checked);
+                                                                    if (checked) setPagoMovilOpen(true);
+                                                                }}
                                                                 aria-label="Mostrar Pago Móvil en el seguimiento QR de reparaciones"
                                                             />
                                                         </label>
@@ -754,82 +784,94 @@ function SettingsContent() {
                                             )}
                                         </div>
 
-                                        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
-                                            <FormField
-                                                control={profileForm.control}
-                                                name="pagoMovilBank"
-                                                render={({ field }) => (
-                                                    <FormItem className="space-y-1">
-                                                        <FormLabel className="text-xs font-medium text-slate-600">
-                                                            Banco
-                                                        </FormLabel>
-                                                        <Select
-                                                            value={field.value || ""}
-                                                            onValueChange={field.onChange}
-                                                        >
+                                        <SmoothCollapse
+                                            open={
+                                                pagoMovilOpen ||
+                                                Boolean(
+                                                    profileForm.formState.errors.pagoMovilBank ||
+                                                    profileForm.formState.errors.pagoMovilId ||
+                                                    profileForm.formState.errors.pagoMovilPhone
+                                                )
+                                            }
+                                            collapseMargin={false}
+                                        >
+                                            <div className="pt-3 grid grid-cols-1 gap-3.5 md:grid-cols-3">
+                                                <FormField
+                                                    control={profileForm.control}
+                                                    name="pagoMovilBank"
+                                                    render={({ field }) => (
+                                                        <FormItem className="space-y-1">
+                                                            <FormLabel className="text-xs font-medium text-slate-600">
+                                                                Banco
+                                                            </FormLabel>
+                                                            <Select
+                                                                value={field.value || ""}
+                                                                onValueChange={field.onChange}
+                                                            >
+                                                                <FormControl>
+                                                                    <SelectTrigger className={SETTINGS_INPUT_CLASS}>
+                                                                        <SelectValue placeholder="Selecciona un banco" />
+                                                                    </SelectTrigger>
+                                                                </FormControl>
+                                                                <SelectContent className="bg-white border-slate-200 text-slate-900 shadow-xl max-h-64">
+                                                                    {VENEZUELA_BANKS.map((bank) => (
+                                                                        <SelectItem key={bank} value={bank} className="text-xs">
+                                                                            {bank}
+                                                                        </SelectItem>
+                                                                    ))}
+                                                                </SelectContent>
+                                                            </Select>
+                                                            <FormMessage className="text-[11px]" />
+                                                        </FormItem>
+                                                    )}
+                                                />
+
+                                                <FormField
+                                                    control={profileForm.control}
+                                                    name="pagoMovilId"
+                                                    render={({ field }) => (
+                                                        <FormItem className="space-y-1">
+                                                            <FormLabel className="text-xs font-medium text-slate-600">
+                                                                Cédula / RIF
+                                                            </FormLabel>
                                                             <FormControl>
-                                                                <SelectTrigger className={SETTINGS_INPUT_CLASS}>
-                                                                    <SelectValue placeholder="Selecciona un banco" />
-                                                                </SelectTrigger>
+                                                                <Input
+                                                                    {...field}
+                                                                    placeholder="V-12345678"
+                                                                    onChange={field.onChange}
+                                                                    className={cn(SETTINGS_INPUT_CLASS, "font-mono placeholder:font-sans")}
+                                                                />
                                                             </FormControl>
-                                                            <SelectContent className="bg-white border-slate-200 text-slate-900 shadow-xl max-h-64">
-                                                                {VENEZUELA_BANKS.map((bank) => (
-                                                                    <SelectItem key={bank} value={bank} className="text-xs">
-                                                                        {bank}
-                                                                    </SelectItem>
-                                                                ))}
-                                                            </SelectContent>
-                                                        </Select>
-                                                        <FormMessage className="text-[11px]" />
-                                                    </FormItem>
-                                                )}
-                                            />
+                                                            <FormMessage className="text-[11px]" />
+                                                        </FormItem>
+                                                    )}
+                                                />
 
-                                            <FormField
-                                                control={profileForm.control}
-                                                name="pagoMovilId"
-                                                render={({ field }) => (
-                                                    <FormItem className="space-y-1">
-                                                        <FormLabel className="text-xs font-medium text-slate-600">
-                                                            Cédula / RIF
-                                                        </FormLabel>
-                                                        <FormControl>
-                                                            <Input
-                                                                {...field}
-                                                                placeholder="V-12345678"
-                                                                onChange={field.onChange}
-                                                                className={cn(SETTINGS_INPUT_CLASS, "font-mono placeholder:font-sans")}
-                                                            />
-                                                        </FormControl>
-                                                        <FormMessage className="text-[11px]" />
-                                                    </FormItem>
-                                                )}
-                                            />
-
-                                            <FormField
-                                                control={profileForm.control}
-                                                name="pagoMovilPhone"
-                                                render={({ field }) => (
-                                                    <FormItem className="space-y-1">
-                                                        <FormLabel className="text-xs font-medium text-slate-600">
-                                                            Teléfono Pago Móvil
-                                                        </FormLabel>
-                                                        <FormControl>
-                                                            <Input
-                                                                {...field}
-                                                                type="tel"
-                                                                inputMode="numeric"
-                                                                maxLength={11}
-                                                                placeholder="04121234567"
-                                                                onChange={(e) => field.onChange(sanitizePagoMovilPhone(e.target.value))}
-                                                                className={cn(SETTINGS_INPUT_CLASS, "font-mono tabular-nums placeholder:font-sans")}
-                                                            />
-                                                        </FormControl>
-                                                        <FormMessage className="text-[11px]" />
-                                                    </FormItem>
-                                                )}
-                                            />
-                                        </div>
+                                                <FormField
+                                                    control={profileForm.control}
+                                                    name="pagoMovilPhone"
+                                                    render={({ field }) => (
+                                                        <FormItem className="space-y-1">
+                                                            <FormLabel className="text-xs font-medium text-slate-600">
+                                                                Teléfono Pago Móvil
+                                                            </FormLabel>
+                                                            <FormControl>
+                                                                <Input
+                                                                    {...field}
+                                                                    type="tel"
+                                                                    inputMode="numeric"
+                                                                    maxLength={11}
+                                                                    placeholder="04121234567"
+                                                                    onChange={(e) => field.onChange(sanitizePagoMovilPhone(e.target.value))}
+                                                                    className={cn(SETTINGS_INPUT_CLASS, "font-mono tabular-nums placeholder:font-sans")}
+                                                                />
+                                                            </FormControl>
+                                                            <FormMessage className="text-[11px]" />
+                                                        </FormItem>
+                                                    )}
+                                                />
+                                            </div>
+                                        </SmoothCollapse>
                                     </div>
                                 </SettingsCard>
                             </Form>
@@ -1140,50 +1182,66 @@ function SettingsContent() {
                                     </div>
                                 </SettingsCard>
 
-                                {/* Tarjeta 2: Políticas para tickets de reparación */}
+                                {/* Tarjeta 2: Políticas para tickets de reparación (Desplegable) */}
                                 <SettingsCard
                                     title="Políticas para tickets de reparación"
                                     subtitle="Condiciones de garantía y retiro impresas al pie de la orden del cliente"
-                                    bodyClassName="grid grid-cols-1 md:grid-cols-2 gap-4"
+                                    headerAction={
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => setPoliciesOpen((prev) => !prev)}
+                                            className="h-8 rounded-lg border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 gap-1.5"
+                                        >
+                                            <span>{policiesOpen ? "Ocultar" : "Editar textos"}</span>
+                                            <ChevronDown className={cn("h-3.5 w-3.5 text-slate-400 transition-transform duration-200", policiesOpen && "rotate-180")} />
+                                        </Button>
+                                    }
+                                    bodyClassName={policiesOpen ? "p-5" : "p-0"}
                                 >
-                                    <FormField
-                                        control={profileForm.control}
-                                        name="repairWarrantyPolicy"
-                                        render={({ field }) => (
-                                            <FormItem className="space-y-1.5">
-                                                <FormLabel className="text-xs font-medium text-slate-600">
-                                                    Garantía del servicio
-                                                </FormLabel>
-                                                <FormControl>
-                                                    <Textarea
-                                                        {...field}
-                                                        rows={3}
-                                                        placeholder="Ej: 4 días de garantía sobre el servicio realizado..."
-                                                        className="min-h-[84px] resize-none rounded-lg border-slate-200 bg-slate-50/70 text-sm font-normal leading-relaxed text-slate-800 focus:bg-white focus-visible:bg-white transition-colors"
-                                                    />
-                                                </FormControl>
-                                            </FormItem>
-                                        )}
-                                    />
-                                    <FormField
-                                        control={profileForm.control}
-                                        name="repairPickupPolicy"
-                                        render={({ field }) => (
-                                            <FormItem className="space-y-1.5">
-                                                <FormLabel className="text-xs font-medium text-slate-600">
-                                                    Política de retiro de equipos
-                                                </FormLabel>
-                                                <FormControl>
-                                                    <Textarea
-                                                        {...field}
-                                                        rows={3}
-                                                        placeholder="Ej: 7 días máximo para retirar una vez notificado..."
-                                                        className="min-h-[84px] resize-none rounded-lg border-slate-200 bg-slate-50/70 text-sm font-normal leading-relaxed text-slate-800 focus:bg-white focus-visible:bg-white transition-colors"
-                                                    />
-                                                </FormControl>
-                                            </FormItem>
-                                        )}
-                                    />
+                                    <SmoothCollapse open={policiesOpen} collapseMargin={false}>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            <FormField
+                                                control={profileForm.control}
+                                                name="repairWarrantyPolicy"
+                                                render={({ field }) => (
+                                                    <FormItem className="space-y-1.5">
+                                                        <FormLabel className="text-xs font-medium text-slate-600">
+                                                            Garantía del servicio
+                                                        </FormLabel>
+                                                        <FormControl>
+                                                            <Textarea
+                                                                {...field}
+                                                                rows={3}
+                                                                placeholder="Ej: 4 días de garantía sobre el servicio realizado..."
+                                                                className="min-h-[84px] resize-none rounded-lg border-slate-200 bg-slate-50/70 text-sm font-normal leading-relaxed text-slate-800 focus:bg-white focus-visible:bg-white transition-colors"
+                                                            />
+                                                        </FormControl>
+                                                    </FormItem>
+                                                )}
+                                            />
+                                            <FormField
+                                                control={profileForm.control}
+                                                name="repairPickupPolicy"
+                                                render={({ field }) => (
+                                                    <FormItem className="space-y-1.5">
+                                                        <FormLabel className="text-xs font-medium text-slate-600">
+                                                            Política de retiro de equipos
+                                                        </FormLabel>
+                                                        <FormControl>
+                                                            <Textarea
+                                                                {...field}
+                                                                rows={3}
+                                                                placeholder="Ej: 7 días máximo para retirar una vez notificado..."
+                                                                className="min-h-[84px] resize-none rounded-lg border-slate-200 bg-slate-50/70 text-sm font-normal leading-relaxed text-slate-800 focus:bg-white focus-visible:bg-white transition-colors"
+                                                            />
+                                                        </FormControl>
+                                                    </FormItem>
+                                                )}
+                                            />
+                                        </div>
+                                    </SmoothCollapse>
                                 </SettingsCard>
                             </form>
                         </Form>
@@ -1217,7 +1275,7 @@ function SettingsContent() {
                                         type="button"
                                         onClick={() => setExportInventoryConfirmOpen(true)}
                                         disabled={isExportingInventory}
-                                        className="h-9 px-4 text-xs font-medium rounded-lg bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-white shadow-sm shadow-emerald-600/20 hover:opacity-95 transition-all duration-150 active:scale-[0.98] disabled:opacity-50 w-full sm:w-auto"
+                                        className="h-9 px-4 text-xs font-medium rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs transition-colors active:scale-[0.98] disabled:opacity-50 w-full sm:w-auto"
                                     >
                                         {isExportingInventory && (
                                             <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
@@ -1242,7 +1300,7 @@ function SettingsContent() {
                                     <Button
                                         type="button"
                                         onClick={handleExportSettings}
-                                        className="h-9 px-4 text-xs font-medium rounded-lg bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-white shadow-sm shadow-emerald-600/20 hover:opacity-95 transition-all duration-150 active:scale-[0.98] w-full sm:w-auto"
+                                        className="h-9 px-4 text-xs font-medium rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs transition-colors active:scale-[0.98] w-full sm:w-auto"
                                     >
                                         <span>Exportar configuraciones (.xlsx)</span>
                                     </Button>
@@ -1294,7 +1352,7 @@ function SettingsContent() {
                                         void profileForm.handleSubmit(handleSaveProfile)();
                                     }
                                 }}
-                                className="h-8 rounded-lg bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 px-3.5 text-xs font-medium text-white shadow-sm shadow-emerald-600/20 hover:opacity-95 transition-all duration-150 active:scale-[0.98] disabled:opacity-50"
+                                className="h-8 rounded-lg bg-blue-600 hover:bg-blue-700 px-3.5 text-xs font-medium text-white shadow-2xs transition-colors active:scale-[0.98] disabled:opacity-50"
                             >
                                 {isSavingBusiness && (
                                     <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
@@ -1328,7 +1386,7 @@ function SettingsContent() {
                                 setExportInventoryConfirmOpen(false);
                                 void runExportInventory();
                             }}
-                            className="h-9 rounded-lg bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-xs font-semibold text-white hover:opacity-95"
+                            className="h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold text-white transition-colors"
                         >
                             Exportar Excel
                         </AlertDialogAction>

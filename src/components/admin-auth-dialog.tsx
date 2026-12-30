@@ -193,7 +193,7 @@ export function AdminAuthDialog({ children, onAuthorized, actionType = 'general'
             </Button>
             <Button
               type="button"
-              className="h-9 rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 px-4 text-xs font-semibold text-white shadow-sm hover:opacity-95"
+              className="h-9 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 text-xs font-semibold text-white shadow-2xs transition-colors"
               onClick={() => {
                 setOpen(false);
                 onAuthorized();
@@ -411,7 +411,7 @@ export function AdminAuthDialog({ children, onAuthorized, actionType = 'general'
             disabled={isLockedOut || isVerifying || !profile?.securityPin || !password.trim()}
             className={isDestructive
               ? "h-9 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white shadow-sm hover:bg-rose-700"
-              : "h-9 rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 px-4 text-xs font-semibold text-white shadow-sm hover:opacity-95"
+              : "h-9 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 text-xs font-semibold text-white shadow-2xs transition-colors"
             }
           >
             {isLockedOut

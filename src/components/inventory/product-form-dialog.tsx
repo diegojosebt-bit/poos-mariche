@@ -31,6 +31,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useToast } from "@/hooks/use-toast";
 import { useFirebase, setDocumentNonBlocking, useCollection, useMemoFirebase, useDoc } from "@/firebase";
 import { useDashboardStore } from "@/contexts/dashboard-context";
+import { canOperatorPerform, hasCashierSystemActive } from "@/lib/cashiers";
 import { persistDraft } from "@/contexts/draft-modals-context";
 import { doc, collection, arrayUnion, query, limit, runTransaction } from "firebase/firestore";
 import { Check, ChevronDown, Calculator, Smartphone, Barcode, Tag, Scale, Lock, Percent, Landmark, Gift, BadgePercent, Sparkles, RefreshCcw, Loader2, Minimize2, Package, PackagePlus, Boxes, DollarSign } from "lucide-react";
@@ -126,7 +127,9 @@ export function ProductFormDialog({ product, children, productCount = 0, isOpen,
   const open = isOpen !== undefined ? isOpen : internalOpen;
   const setOpen = onOpenChange !== undefined ? onOpenChange : setInternalOpen;
 
-  const { profile } = useDashboardStore();
+  const { profile, activeOperator } = useDashboardStore();
+  const canViewCosts =
+    !hasCashierSystemActive(profile) || canOperatorPerform(activeOperator, "canViewCostsAndProfits");
 
   const inventorySettingsRef = useMemoFirebase(() => 
     (firestore && user && open) ? doc(firestore, 'users', user.uid, 'settings', 'inventory') : null,
@@ -290,6 +293,10 @@ export function ProductFormDialog({ product, children, productCount = 0, isOpen,
 
         const finalValues = {
             ...values,
+            // Seguridad (A2): si el operador no tiene permiso para ver costos, preservar el costo original intacto.
+            costPrice: !canViewCosts && isEditing && product ? Number(product.costPrice || 0) : values.costPrice,
+            hasCustomMargin: !canViewCosts && isEditing && product ? Boolean(product.hasCustomMargin) : values.hasCustomMargin,
+            customMargin: !canViewCosts && isEditing && product ? Number(product.customMargin || 0) : values.customMargin,
             name: values.name.trim(),
             category: cat,
             sku: values.sku.trim(),
@@ -383,6 +390,22 @@ export function ProductFormDialog({ product, children, productCount = 0, isOpen,
   const fixedPriceWatch = Number(form.watch('fixedPrice') || 0);
   const costPriceWatch = Number(costPrice || 0);
   const estimatedProfit = fixedPriceWatch - costPriceWatch;
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+
+  const hasAdvancedValues = Boolean(
+    form.watch('barcode')?.trim() ||
+    form.watch('compatibleModels')?.trim() ||
+    (form.watch('unit') && form.watch('unit') !== 'unit') ||
+    hasCustomMargin ||
+    hasDiscount ||
+    form.watch('hasIVA') ||
+    Number(form.watch('promoPrice') || 0) > 0 ||
+    Number(form.watch('reservedStock') || 0) > 0
+  );
+
+  useEffect(() => {
+    if (!open) setAdvancedOpen(false);
+  }, [open]);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -403,22 +426,15 @@ export function ProductFormDialog({ product, children, productCount = 0, isOpen,
       >
         {/* Cabecera limpia y alineada con los iconos de minimizar y cerrar */}
         <div className="shrink-0 border-b border-slate-100 bg-white px-4 py-4 sm:px-6">
-            <DialogHeader className="space-y-0 pr-24 text-left sm:pr-16">
-                <div className="flex h-11 items-center gap-2.5 sm:h-auto">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 via-blue-500 to-indigo-600 text-white shadow-sm">
-                        {isEditing ? <Package className="h-4 w-4" /> : <PackagePlus className="h-4 w-4" />}
-                    </div>
-                    <div className="min-w-0 text-left">
-                        <DialogTitle className="truncate text-sm font-semibold leading-none tracking-tight text-slate-900 sm:text-base sm:leading-tight">
-                            {isEditing ? 'Editar Producto' : 'Nuevo Producto'}
-                        </DialogTitle>
-                        <DialogDescription className="sr-only sm:not-sr-only sm:mt-0.5 sm:block text-[11px] font-normal text-slate-500">
-                            {isEditing
-                                ? 'Actualiza los datos, precios o existencias del artículo.'
-                                : 'Completa los datos básicos, precio de venta y stock inicial.'}
-                        </DialogDescription>
-                    </div>
-                </div>
+            <DialogHeader className="space-y-0.5 pr-24 text-left sm:pr-16">
+                <DialogTitle className="truncate text-sm font-semibold tracking-tight text-slate-900 sm:text-base">
+                    {isEditing ? 'Editar producto' : 'Nuevo producto'}
+                </DialogTitle>
+                <DialogDescription className="text-[11px] font-normal text-slate-500">
+                    {isEditing
+                        ? 'Actualiza los datos, precios o existencias del artículo.'
+                        : 'Completa los datos básicos, precio de venta y stock inicial.'}
+                </DialogDescription>
             </DialogHeader>
         </div>
         
@@ -526,192 +542,55 @@ export function ProductFormDialog({ product, children, productCount = 0, isOpen,
                         );
                     }} />
 
-                    <FormField control={form.control} name="unit" render={({ field }) => (
+                    <FormField control={form.control} name="stockLevel" render={({ field }) => (
                         <FormItem className="space-y-1">
-                            <FormLabel className="flex h-4 items-center gap-1.5 text-[11px] font-medium text-slate-500">
-                                <Scale className="h-3 w-3 text-slate-400" /> Unidad de medida
-                            </FormLabel>
-                            <Select onValueChange={field.onChange} value={field.value}>
-                                <FormControl>
-                                    <SelectTrigger className="h-9 rounded-lg border-slate-200 bg-white text-xs text-slate-800">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                </FormControl>
-                                <SelectContent>
-                                    <SelectItem value="unit" className="text-xs">Unidad (pza)</SelectItem>
-                                    <SelectItem value="kg" className="text-xs">Kilos (kg)</SelectItem>
-                                    <SelectItem value="g" className="text-xs">Gramos (g)</SelectItem>
-                                    <SelectItem value="liter" className="text-xs">Litros (L)</SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </FormItem>
-                    )} />
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <FormField control={form.control} name="sku" render={({ field }) => (
-                        <FormItem className="space-y-1">
-                            <FormLabel className="flex h-4 items-center text-[11px] font-medium text-slate-500">SKU / Código interno</FormLabel>
+                            <div className="flex items-center justify-between">
+                                <FormLabel className="flex h-4 items-center text-[11px] font-medium text-slate-500">Stock físico</FormLabel>
+                                <span className={cn(
+                                    "text-[10px] font-medium tabular-nums",
+                                    avail <= 0 ? "text-rose-600" : avail <= thresholdWatch ? "text-amber-600" : "text-emerald-700"
+                                )}>
+                                    Disp: {avail}
+                                </span>
+                            </div>
                             <FormControl>
-                                <Input
-                                    {...field}
-                                    className="h-9 rounded-lg border-slate-200 bg-white font-mono text-xs text-slate-800 focus-visible:border-blue-500"
-                                />
-                            </FormControl>
-                            <FormMessage />
-                        </FormItem>
-                    )} />
-                    <FormField control={form.control} name="barcode" render={({ field }) => (
-                        <FormItem className="space-y-1">
-                            <FormLabel className="flex h-4 items-center gap-1.5 text-[11px] font-medium text-slate-500">
-                                <Barcode className="h-3 w-3 text-slate-400" /> Código de barras <span className="font-normal text-slate-400">(opcional)</span>
-                            </FormLabel>
-                            <FormControl>
-                                <Input
-                                    {...field}
-                                    placeholder="Escanea o escribe el código"
-                                    className="h-9 rounded-lg border-slate-200 bg-white font-mono text-xs text-slate-800 placeholder:font-sans placeholder:text-slate-400 focus-visible:border-blue-500"
-                                />
-                            </FormControl>
-                        </FormItem>
-                    )} />
-                </div>
-
-                {showRepairsFeature && (
-                    <FormField control={form.control} name="compatibleModels" render={({ field }) => (
-                        <FormItem className="space-y-1">
-                            <FormLabel className="flex h-4 items-center gap-1.5 text-[11px] font-medium text-slate-500">
-                                <Smartphone className="h-3 w-3 text-slate-400" /> Modelos compatibles <span className="font-normal text-slate-400">(separados por coma)</span>
-                            </FormLabel>
-                            <FormControl>
-                                <Input
-                                    {...field}
-                                    placeholder="Ej: Samsung A14, Redmi Note 12"
-                                    onChange={field.onChange}
-                                    className="h-9 rounded-lg border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus-visible:border-blue-500"
-                                />
-                            </FormControl>
-                        </FormItem>
-                    )} />
-                )}
-              </section>
-
-              {/* Sección 2: Precios y rentabilidad */}
-              <section className="border-t border-slate-100 pt-3.5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                        <Calculator className="h-3.5 w-3.5 text-emerald-600" />
-                        <span>Precios y estrategia</span>
-                    </div>
-                    <span className="text-[11px] font-normal tabular-nums text-slate-400">
-                        BCV {bcvRate.toFixed(2)} Bs · Margen base {profitMargin}%
-                    </span>
-                </div>
-
-                {/* Costo */}
-                <FormField control={form.control} name="costPrice" render={({ field }) => (
-                    <FormItem className="space-y-1">
-                        <FormLabel className="flex h-4 items-center text-[11px] font-medium text-slate-500">Precio de costo</FormLabel>
-                        <FormControl>
-                            <div className="relative">
-                                <DollarSign className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                                 <Input
                                     type="number"
-                                    step="0.01"
-                                    placeholder="0.00"
+                                    inputMode="decimal"
+                                    placeholder="0"
                                     {...field}
                                     value={field.value === 0 ? "" : (field.value ?? "")}
                                     onChange={(e) => {
                                         const val = e.target.value;
                                         field.onChange(val === "" ? 0 : parseFloat(val) || 0);
                                     }}
-                                    className="h-9 rounded-lg border-slate-200 bg-white pl-7 text-xs font-medium tabular-nums text-slate-900 focus-visible:border-blue-500"
+                                    className="h-9 rounded-lg border-slate-200 bg-white text-xs font-medium tabular-nums text-slate-900"
                                 />
-                            </div>
-                        </FormControl>
-                    </FormItem>
-                )} />
-
-                {/* Chips compactos */}
-                <div className="flex flex-wrap gap-1.5">
-                    <FormField control={form.control} name="hasCustomMargin" render={({ field }) => (
-                        <FormItem className="space-y-0">
-                            <label className={cn(
-                                "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all select-none",
-                                field.value
-                                    ? "border-blue-300 bg-blue-50 text-blue-700"
-                                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                            )}>
-                                <FormControl>
-                                    <Checkbox checked={field.value} onCheckedChange={field.onChange} className="h-3.5 w-3.5 rounded-[4px]" />
-                                </FormControl>
-                                <Percent className="h-3 w-3" />
-                                <span>Margen individual</span>
-                            </label>
-                        </FormItem>
-                    )} />
-
-                    <FormField control={form.control} name="hasDiscount" render={({ field }) => (
-                        <FormItem className="space-y-0">
-                            <label className={cn(
-                                "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all select-none",
-                                field.value
-                                    ? "border-amber-300 bg-amber-50 text-amber-700"
-                                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                            )}>
-                                <FormControl>
-                                    <Checkbox checked={field.value} onCheckedChange={field.onChange} className="h-3.5 w-3.5 rounded-[4px]" />
-                                </FormControl>
-                                <BadgePercent className="h-3 w-3" />
-                                <span>Descuento</span>
-                            </label>
-                        </FormItem>
-                    )} />
-
-                    <FormField control={form.control} name="hasIVA" render={({ field }) => (
-                        <FormItem className="space-y-0">
-                            <label className={cn(
-                                "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all select-none",
-                                field.value
-                                    ? "border-emerald-300 bg-emerald-50 text-emerald-700"
-                                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                            )}>
-                                <FormControl>
-                                    <Checkbox checked={field.value} onCheckedChange={field.onChange} className="h-3.5 w-3.5 rounded-[4px]" />
-                                </FormControl>
-                                <Landmark className="h-3 w-3" />
-                                <span>Aplica IVA (16%)</span>
-                            </label>
+                            </FormControl>
                         </FormItem>
                     )} />
                 </div>
+              </section>
 
-                {/* Campos opcionales desplegables con suavidad */}
-                <SmoothCollapse open={Boolean(hasCustomMargin || hasDiscount)}>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 pt-0.5">
-                        <SmoothCollapse open={Boolean(hasCustomMargin)} collapseMargin={false}>
-                            <FormField control={form.control} name="customMargin" render={({ field }) => (
-                                <FormItem className="space-y-1">
-                                    <FormLabel className="flex h-4 items-center text-[11px] font-medium text-blue-600">Margen (%)</FormLabel>
-                                    <FormControl>
-                                        <Input
-                                            type="number"
-                                            placeholder="0"
-                                            {...field}
-                                            value={field.value === "0" ? "" : (field.value ?? "")}
-                                            onChange={(e) => field.onChange(e.target.value)}
-                                            className="h-9 rounded-lg border-blue-200 bg-white text-xs font-medium tabular-nums text-blue-700 focus-visible:border-blue-500"
-                                        />
-                                    </FormControl>
-                                </FormItem>
-                            )} />
-                        </SmoothCollapse>
+              {/* Sección 2: Costo y precio de venta principal */}
+              <section className="border-t border-slate-100 pt-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-800">
+                        {canViewCosts ? "Precio y margen" : "Precio de venta"}
+                    </span>
+                    <span className="text-[11px] font-normal tabular-nums text-slate-400">
+                        BCV {bcvRate.toFixed(2)} Bs{canViewCosts ? ` · Margen ${profitMargin}%` : ""}
+                    </span>
+                </div>
 
-                        <SmoothCollapse open={Boolean(hasDiscount)} collapseMargin={false}>
-                            <FormField control={form.control} name="discountAmount" render={({ field }) => (
-                                <FormItem className="space-y-1">
-                                    <FormLabel className="flex h-4 items-center text-[11px] font-medium text-amber-600">Descuento ($)</FormLabel>
-                                    <FormControl>
+                <div className={cn("grid grid-cols-1 gap-3 sm:items-stretch", canViewCosts && "sm:grid-cols-2")}>
+                    {canViewCosts && (
+                        <FormField control={form.control} name="costPrice" render={({ field }) => (
+                            <FormItem className="space-y-1 flex flex-col justify-center rounded-xl border border-slate-200/90 bg-slate-50/50 px-3.5 py-2.5">
+                                <FormLabel className="flex h-4 items-center text-[11px] font-medium text-slate-500">Precio de costo (USD)</FormLabel>
+                                <FormControl>
+                                    <div className="flex items-center">
+                                        <span className="mr-1 text-sm font-medium text-slate-400">$</span>
                                         <Input
                                             type="number"
                                             step="0.01"
@@ -722,34 +601,34 @@ export function ProductFormDialog({ product, children, productCount = 0, isOpen,
                                                 const val = e.target.value;
                                                 field.onChange(val === "" ? 0 : parseFloat(val) || 0);
                                             }}
-                                            className="h-9 rounded-lg border-amber-200 bg-white text-xs font-medium tabular-nums text-amber-700 focus-visible:border-amber-500"
+                                            className="h-7 border-none bg-transparent p-0 text-lg font-semibold tabular-nums text-slate-900 focus-visible:ring-0 focus-visible:ring-offset-0"
                                         />
-                                    </FormControl>
-                                </FormItem>
-                            )} />
-                        </SmoothCollapse>
-                    </div>
-                </SmoothCollapse>
+                                    </div>
+                                </FormControl>
+                                <p className="text-[11px] text-slate-400">Base para calcular precio automático</p>
+                            </FormItem>
+                        )} />
+                    )}
 
-                {/* Mini-tarjetas de precios calculados */}
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <div className="rounded-xl border border-blue-200/80 bg-blue-50/35 px-3.5 py-2.5 transition-colors focus-within:border-blue-400">
                         <FormField control={form.control} name="fixedPrice" render={({ field }) => (
                             <FormItem className="space-y-0.5">
                                 <div className="flex items-center justify-between gap-2">
                                     <FormLabel className="text-[11px] font-medium text-slate-500">Precio de venta (BCV)</FormLabel>
-                                    <button 
-                                        type="button" 
-                                        onClick={() => form.setValue('isFixedPrice', false)}
-                                        className={cn(
-                                            "rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors",
-                                            !isFixedPrice
-                                                ? "bg-blue-600 text-white"
-                                                : "border border-slate-200 bg-white text-slate-500 hover:text-slate-800"
-                                        )}
-                                    >
-                                        {!isFixedPrice ? "Automático" : "Restablecer"}
-                                    </button>
+                                    {canViewCosts && (
+                                        <button 
+                                            type="button" 
+                                            onClick={() => form.setValue('isFixedPrice', false)}
+                                            className={cn(
+                                                "rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors",
+                                                !isFixedPrice
+                                                    ? "bg-blue-600 text-white"
+                                                    : "border border-slate-200 bg-white text-slate-500 hover:text-slate-800"
+                                            )}
+                                        >
+                                            {!isFixedPrice ? "Automático" : "Restablecer"}
+                                        </button>
+                                    )}
                                 </div>
                                 <FormControl>
                                     <div className="flex items-center">
@@ -783,7 +662,7 @@ export function ProductFormDialog({ product, children, productCount = 0, isOpen,
                                     <span className="font-medium text-emerald-700">
                                         Bs {(Number(field.value || 0) * bcvRate).toFixed(2)}
                                     </span>
-                                    {costPriceWatch > 0 && (
+                                    {canViewCosts && costPriceWatch > 0 && (
                                         <span className={cn("font-normal", estimatedProfit >= 0 ? "text-slate-500" : "text-rose-600")}>
                                             {estimatedProfit >= 0 ? `+$${estimatedProfit.toFixed(2)}` : `-$${Math.abs(estimatedProfit).toFixed(2)}`}
                                         </span>
@@ -792,16 +671,202 @@ export function ProductFormDialog({ product, children, productCount = 0, isOpen,
                             </FormItem>
                         )} />
                     </div>
+                </div>
+              </section>
 
-                    <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/35 px-3.5 py-2.5 transition-colors focus-within:border-emerald-400">
-                        <FormField control={form.control} name="promoPrice" render={({ field }) => (
-                            <FormItem className="space-y-0.5">
-                                <FormLabel className="flex items-center gap-1 text-[11px] font-medium text-slate-500">
-                                    <Sparkles className="h-3 w-3 text-emerald-600" /> Precio oferta (editable)
-                                </FormLabel>
-                                <FormControl>
-                                    <div className="flex items-center">
-                                        <span className="mr-0.5 text-sm font-medium text-emerald-600">$</span>
+              {/* Sección 3: Acordeón Opciones avanzadas (colapsado por defecto) */}
+              <section className="rounded-xl border border-slate-200/80 bg-slate-50/40 overflow-hidden">
+                <button
+                    type="button"
+                    onClick={() => setAdvancedOpen((prev) => !prev)}
+                    aria-expanded={advancedOpen}
+                    className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors hover:bg-slate-100/60"
+                >
+                    <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-xs font-semibold text-slate-700">Opciones avanzadas</span>
+                        {hasAdvancedValues && (
+                            <span className="rounded-full bg-blue-50 border border-blue-200/80 px-2 py-px text-[10px] font-medium text-blue-700">
+                                Configurado
+                            </span>
+                        )}
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[11px] text-slate-400 shrink-0">
+                        <span className="hidden sm:inline">SKU, código, oferta, IVA y alertas</span>
+                        <ChevronDown className={cn("h-4 w-4 text-slate-400 transition-transform duration-200", advancedOpen && "rotate-180")} />
+                    </div>
+                </button>
+
+                <SmoothCollapse open={advancedOpen} collapseMargin={false}>
+                    <div className="border-t border-slate-200/70 bg-white px-3.5 py-3.5 space-y-3.5">
+                        {/* Identificación y medida */}
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            <FormField control={form.control} name="sku" render={({ field }) => (
+                                <FormItem className="space-y-1">
+                                    <FormLabel className="flex h-4 items-center text-[11px] font-medium text-slate-500">SKU / Código</FormLabel>
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            className="h-9 rounded-lg border-slate-200 bg-white font-mono text-xs text-slate-800 focus-visible:border-blue-500"
+                                        />
+                                    </FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )} />
+                            <FormField control={form.control} name="barcode" render={({ field }) => (
+                                <FormItem className="space-y-1">
+                                    <FormLabel className="flex h-4 items-center text-[11px] font-medium text-slate-500">Código de barras</FormLabel>
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            placeholder="Opcional"
+                                            className="h-9 rounded-lg border-slate-200 bg-white font-mono text-xs text-slate-800 placeholder:font-sans placeholder:text-slate-400 focus-visible:border-blue-500"
+                                        />
+                                    </FormControl>
+                                </FormItem>
+                            )} />
+                            <FormField control={form.control} name="unit" render={({ field }) => (
+                                <FormItem className="space-y-1">
+                                    <FormLabel className="flex h-4 items-center text-[11px] font-medium text-slate-500">Unidad</FormLabel>
+                                    <Select onValueChange={field.onChange} value={field.value}>
+                                        <FormControl>
+                                            <SelectTrigger className="h-9 rounded-lg border-slate-200 bg-white text-xs text-slate-800">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                        </FormControl>
+                                        <SelectContent>
+                                            <SelectItem value="unit" className="text-xs">Unidad (pza)</SelectItem>
+                                            <SelectItem value="kg" className="text-xs">Kilos (kg)</SelectItem>
+                                            <SelectItem value="g" className="text-xs">Gramos (g)</SelectItem>
+                                            <SelectItem value="liter" className="text-xs">Litros (L)</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </FormItem>
+                            )} />
+                        </div>
+
+                        {showRepairsFeature && (
+                            <FormField control={form.control} name="compatibleModels" render={({ field }) => (
+                                <FormItem className="space-y-1">
+                                    <FormLabel className="flex h-4 items-center text-[11px] font-medium text-slate-500">
+                                        Modelos compatibles <span className="ml-1 font-normal text-slate-400">(separados por coma)</span>
+                                    </FormLabel>
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            placeholder="Ej: Samsung A14, Redmi Note 12"
+                                            onChange={field.onChange}
+                                            className="h-9 rounded-lg border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus-visible:border-blue-500"
+                                        />
+                                    </FormControl>
+                                </FormItem>
+                            )} />
+                        )}
+
+                        {/* Chips de estrategia */}
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                            {canViewCosts && (
+                                <FormField control={form.control} name="hasCustomMargin" render={({ field }) => (
+                                    <FormItem className="space-y-0">
+                                        <label className={cn(
+                                            "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all select-none",
+                                            field.value
+                                                ? "border-blue-300 bg-blue-50 text-blue-700"
+                                                : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                                        )}>
+                                            <FormControl>
+                                                <Checkbox checked={field.value} onCheckedChange={field.onChange} className="h-3.5 w-3.5 rounded-[4px]" />
+                                            </FormControl>
+                                            <span>Margen individual</span>
+                                        </label>
+                                    </FormItem>
+                                )} />
+                            )}
+
+                            <FormField control={form.control} name="hasDiscount" render={({ field }) => (
+                                <FormItem className="space-y-0">
+                                    <label className={cn(
+                                        "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all select-none",
+                                        field.value
+                                            ? "border-amber-300 bg-amber-50 text-amber-700"
+                                            : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                                    )}>
+                                        <FormControl>
+                                            <Checkbox checked={field.value} onCheckedChange={field.onChange} className="h-3.5 w-3.5 rounded-[4px]" />
+                                        </FormControl>
+                                        <span>Descuento</span>
+                                    </label>
+                                </FormItem>
+                            )} />
+
+                            <FormField control={form.control} name="hasIVA" render={({ field }) => (
+                                <FormItem className="space-y-0">
+                                    <label className={cn(
+                                        "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all select-none",
+                                        field.value
+                                            ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                                            : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                                    )}>
+                                        <FormControl>
+                                            <Checkbox checked={field.value} onCheckedChange={field.onChange} className="h-3.5 w-3.5 rounded-[4px]" />
+                                        </FormControl>
+                                        <span>Aplica IVA (16%)</span>
+                                    </label>
+                                </FormItem>
+                            )} />
+                        </div>
+
+                        <SmoothCollapse open={Boolean((canViewCosts && hasCustomMargin) || hasDiscount)}>
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 pt-0.5">
+                                {canViewCosts && (
+                                    <SmoothCollapse open={Boolean(hasCustomMargin)} collapseMargin={false}>
+                                    <FormField control={form.control} name="customMargin" render={({ field }) => (
+                                        <FormItem className="space-y-1">
+                                            <FormLabel className="flex h-4 items-center text-[11px] font-medium text-blue-600">Margen (%)</FormLabel>
+                                            <FormControl>
+                                                <Input
+                                                    type="number"
+                                                    placeholder="0"
+                                                    {...field}
+                                                    value={field.value === "0" ? "" : (field.value ?? "")}
+                                                    onChange={(e) => field.onChange(e.target.value)}
+                                                    className="h-9 rounded-lg border-blue-200 bg-white text-xs font-medium tabular-nums text-blue-700 focus-visible:border-blue-500"
+                                                />
+                                            </FormControl>
+                                        </FormItem>
+                                    )} />
+                                </SmoothCollapse>
+                                )}
+
+                                <SmoothCollapse open={Boolean(hasDiscount)} collapseMargin={false}>
+                                    <FormField control={form.control} name="discountAmount" render={({ field }) => (
+                                        <FormItem className="space-y-1">
+                                            <FormLabel className="flex h-4 items-center text-[11px] font-medium text-amber-600">Descuento ($)</FormLabel>
+                                            <FormControl>
+                                                <Input
+                                                    type="number"
+                                                    step="0.01"
+                                                    placeholder="0.00"
+                                                    {...field}
+                                                    value={field.value === 0 ? "" : (field.value ?? "")}
+                                                    onChange={(e) => {
+                                                        const val = e.target.value;
+                                                        field.onChange(val === "" ? 0 : parseFloat(val) || 0);
+                                                    }}
+                                                    className="h-9 rounded-lg border-amber-200 bg-white text-xs font-medium tabular-nums text-amber-700 focus-visible:border-amber-500"
+                                                />
+                                            </FormControl>
+                                        </FormItem>
+                                    )} />
+                                </SmoothCollapse>
+                            </div>
+                        </SmoothCollapse>
+
+                        {/* Precio oferta + Reservado + Alerta mínima */}
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 pt-1 border-t border-slate-100">
+                            <FormField control={form.control} name="promoPrice" render={({ field }) => (
+                                <FormItem className="space-y-1">
+                                    <FormLabel className="flex h-4 items-center text-[11px] font-medium text-emerald-700">Precio oferta ($)</FormLabel>
+                                    <FormControl>
                                         <Input 
                                             type="number" 
                                             step="0.01"
@@ -809,7 +874,7 @@ export function ProductFormDialog({ product, children, productCount = 0, isOpen,
                                             name={field.name}
                                             ref={field.ref}
                                             value={isEditingPromoPrice ? promoPriceDraft : (Number(field.value || 0) > 0 ? Number(field.value || 0).toFixed(2) : "")}
-                                            className="h-7 border-none bg-transparent p-0 text-lg font-semibold tabular-nums text-emerald-700 focus-visible:ring-0 focus-visible:ring-offset-0"
+                                            className="h-9 rounded-lg border-emerald-200 bg-white text-xs font-medium tabular-nums text-emerald-700"
                                             onFocus={() => {
                                                 setIsEditingPromoPrice(true);
                                                 const num = Number(field.value || 0);
@@ -824,96 +889,55 @@ export function ProductFormDialog({ product, children, productCount = 0, isOpen,
                                                 field.onChange(e);
                                             }}
                                         />
-                                    </div>
-                                </FormControl>
-                                <p className="text-[11px] font-normal tabular-nums text-slate-500">
-                                    Ref. Bs {(Number(field.value || 0) * parallelRate).toFixed(2)}
-                                </p>
-                            </FormItem>
-                        )} />
-                    </div>
-                </div>
-              </section>
+                                    </FormControl>
+                                    <p className="text-[10px] tabular-nums text-slate-400">
+                                        Ref. Bs {(Number(field.value || 0) * parallelRate).toFixed(2)}
+                                    </p>
+                                </FormItem>
+                            )} />
 
-              {/* Sección 3: Control de existencias */}
-              <section className="border-t border-slate-100 pt-3.5 space-y-2.5">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                    <Boxes className="h-3.5 w-3.5 text-indigo-600" />
-                    <span>Control de inventario</span>
-                </div>
+                            <FormField control={form.control} name="reservedStock" render={({ field }) => (
+                                <FormItem className="space-y-1">
+                                    <FormLabel className="flex h-4 items-center text-[11px] font-medium text-amber-600">Reservado</FormLabel>
+                                    <FormControl>
+                                        <Input
+                                            type="number"
+                                            inputMode="decimal"
+                                            placeholder="0"
+                                            {...field}
+                                            value={field.value === 0 ? "" : (field.value ?? "")}
+                                            onChange={(e) => {
+                                                const val = e.target.value;
+                                                field.onChange(val === "" ? 0 : parseFloat(val) || 0);
+                                            }}
+                                            className="h-9 rounded-lg border-slate-200 bg-white text-xs font-medium tabular-nums text-slate-900"
+                                        />
+                                    </FormControl>
+                                </FormItem>
+                            )} />
 
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                    <FormField control={form.control} name="stockLevel" render={({ field }) => (
-                        <FormItem className="space-y-1">
-                            <FormLabel className="flex h-4 items-center text-[11px] font-medium text-slate-500">Stock físico</FormLabel>
-                            <FormControl>
-                                <Input
-                                    type="number"
-                                    inputMode="decimal"
-                                    placeholder="0"
-                                    {...field}
-                                    value={field.value === 0 ? "" : (field.value ?? "")}
-                                    onChange={(e) => {
-                                        const val = e.target.value;
-                                        field.onChange(val === "" ? 0 : parseFloat(val) || 0);
-                                    }}
-                                    className="h-9 rounded-lg border-slate-200 bg-white text-xs font-medium tabular-nums text-slate-900"
-                                />
-                            </FormControl>
-                        </FormItem>
-                    )} />
-                    <FormField control={form.control} name="reservedStock" render={({ field }) => (
-                        <FormItem className="space-y-1">
-                            <FormLabel className="flex h-4 items-center text-[11px] font-medium text-amber-600">Reservado</FormLabel>
-                            <FormControl>
-                                <Input
-                                    type="number"
-                                    inputMode="decimal"
-                                    placeholder="0"
-                                    {...field}
-                                    value={field.value === 0 ? "" : (field.value ?? "")}
-                                    onChange={(e) => {
-                                        const val = e.target.value;
-                                        field.onChange(val === "" ? 0 : parseFloat(val) || 0);
-                                    }}
-                                    className="h-9 rounded-lg border-slate-200 bg-white text-xs font-medium tabular-nums text-slate-900"
-                                />
-                            </FormControl>
-                        </FormItem>
-                    )} />
-                    <FormField control={form.control} name="lowStockThreshold" render={({ field }) => (
-                        <FormItem className="space-y-1">
-                            <FormLabel className="flex h-4 items-center text-[11px] font-medium text-rose-600">Alerta mín.</FormLabel>
-                            <FormControl>
-                                <Input
-                                    type="number"
-                                    inputMode="decimal"
-                                    placeholder="0"
-                                    {...field}
-                                    value={field.value === 0 ? "" : (field.value ?? "")}
-                                    onChange={(e) => {
-                                        const val = e.target.value;
-                                        field.onChange(val === "" ? 0 : parseFloat(val) || 0);
-                                    }}
-                                    className="h-9 rounded-lg border-slate-200 bg-white text-xs font-medium tabular-nums text-slate-900"
-                                />
-                            </FormControl>
-                        </FormItem>
-                    )} />
-                    <div className="space-y-1">
-                        <Label className="flex h-4 items-center text-[11px] font-medium text-slate-500">Disponible</Label>
-                        <div className={cn(
-                            "flex h-9 items-center justify-center rounded-lg border text-xs font-semibold tabular-nums",
-                            avail <= 0
-                                ? "border-rose-200 bg-rose-50 text-rose-700"
-                                : avail <= thresholdWatch
-                                    ? "border-amber-200 bg-amber-50 text-amber-700"
-                                    : "border-emerald-200 bg-emerald-50 text-emerald-700"
-                        )}>
-                            {avail}
+                            <FormField control={form.control} name="lowStockThreshold" render={({ field }) => (
+                                <FormItem className="space-y-1">
+                                    <FormLabel className="flex h-4 items-center text-[11px] font-medium text-rose-600">Alerta mín.</FormLabel>
+                                    <FormControl>
+                                        <Input
+                                            type="number"
+                                            inputMode="decimal"
+                                            placeholder="0"
+                                            {...field}
+                                            value={field.value === 0 ? "" : (field.value ?? "")}
+                                            onChange={(e) => {
+                                                const val = e.target.value;
+                                                field.onChange(val === "" ? 0 : parseFloat(val) || 0);
+                                            }}
+                                            className="h-9 rounded-lg border-slate-200 bg-white text-xs font-medium tabular-nums text-slate-900"
+                                        />
+                                    </FormControl>
+                                </FormItem>
+                            )} />
                         </div>
                     </div>
-                </div>
+                </SmoothCollapse>
               </section>
             </div>
 
@@ -930,7 +954,7 @@ export function ProductFormDialog({ product, children, productCount = 0, isOpen,
                 </Button>
                 <Button
                     type="submit"
-                    className="h-10 flex-1 rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 px-5 text-xs font-medium text-white shadow-sm shadow-blue-500/20 hover:from-blue-500 hover:to-indigo-500 sm:h-9 sm:flex-none sm:rounded-lg"
+                    className="h-10 flex-1 rounded-xl bg-blue-600 px-5 text-xs font-medium text-white shadow-2xs transition-colors hover:bg-blue-700 sm:h-9 sm:flex-none sm:rounded-lg"
                     disabled={isSubmitting}
                 >
                     {isSubmitting ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : null}

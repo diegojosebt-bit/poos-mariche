@@ -279,7 +279,7 @@ export function CustomItemDialog({
             type="button"
             onClick={handleAdd}
             disabled={!name.trim() || !hasPrice}
-            className="uppercase font-bold bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-md shadow-blue-500/25"
+            className="uppercase font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-2xs transition-colors"
           >
             Añadir al Carrito
           </Button>

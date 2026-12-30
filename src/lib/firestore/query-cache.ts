@@ -158,6 +158,42 @@ class QueryCache {
 
     if (changed) this.emit();
   }
+
+  /**
+   * Inserta documentos nuevos y actualiza los ya existentes en una sola pasada
+   * y con una sola emisión (ideal tras una importación masiva por lotes).
+   */
+  upsertIntoCatalog<T>(uid: string, collectionName: string, incoming: WithId<T>[]): void {
+    if (!incoming.length) return;
+
+    const incomingById = new Map(incoming.map((item) => [item.id, item]));
+    let changed = false;
+
+    for (const key of this.keysFor(uid, collectionName, true)) {
+      const entry = this.map.get(key);
+      if (!entry) continue;
+
+      const updatedIds = new Set<string>();
+      const nextExisting = entry.items.map((item) => {
+        const replacement = incomingById.get(item.id);
+        if (!replacement) return item;
+        updatedIds.add(item.id);
+        return { ...item, ...replacement };
+      });
+
+      const fresh = incoming.filter((item) => !updatedIds.has(item.id) && !entry.ids.has(item.id));
+      const items = fresh.length > 0 ? [...fresh, ...nextExisting] : nextExisting;
+
+      this.map.set(key, {
+        ...entry,
+        items,
+        ids: new Set(items.map((item) => item.id)),
+      });
+      changed = true;
+    }
+
+    if (changed) this.emit();
+  }
 }
 
 export const queryCache = new QueryCache();

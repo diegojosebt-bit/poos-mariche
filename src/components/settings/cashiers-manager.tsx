@@ -223,6 +223,17 @@ export function CashiersManager() {
       return;
     }
 
+    for (const c of cashiers) {
+      if (await verifyPin(cleanNew, c.pin, pinSalt)) {
+        toast({
+          variant: "destructive",
+          title: "PIN en uso",
+          description: "Ese PIN ya pertenece a un cajero. Elige uno exclusivo para Gerente.",
+        });
+        return;
+      }
+    }
+
     setIsRecoveringPin(true);
     try {
       const email = auth.currentUser.email;
@@ -281,12 +292,28 @@ export function CashiersManager() {
       name: cashier.name,
       pin: isHashedPin(cashier.pin) ? "" : cashier.pin,
       existingPin: cashier.pin,
-      role: "cashier",
+      role: cashier.role || "cashier",
       active: cashier.active,
       permissions: { ...cashier.permissions },
     });
     setShowCashierPin(false);
     setDialogOpen(true);
+  };
+
+  const applyRolePreset = (roleId: CashierRolePreset) => {
+    const preset = CASHIER_ROLE_PRESETS[roleId];
+    if (!preset) return;
+    const filteredModules = preset.permissions.modules.filter((m) =>
+      enabledModules.length === 0 ? true : enabledModules.includes(m)
+    );
+    setFormState((prev) => ({
+      ...prev,
+      role: roleId,
+      permissions: {
+        ...preset.permissions,
+        modules: filteredModules.length > 0 ? filteredModules : ["pos"],
+      },
+    }));
   };
 
   const toggleCashierModule = (moduleId: UserModule) => {
@@ -378,7 +405,7 @@ export function CashiersManager() {
                 ...c,
                 name: cleanName,
                 pin: finalPin,
-                role: "cashier" as CashierRolePreset,
+                role: formState.role || c.role || ("cashier" as CashierRolePreset),
                 active: formState.active,
                 permissions: formState.permissions,
               }
@@ -397,7 +424,7 @@ export function CashiersManager() {
           id: createCashierId(),
           name: cleanName,
           pin: finalPin,
-          role: "cashier",
+          role: formState.role || "cashier",
           active: true,
           permissions: formState.permissions,
           createdAt: new Date().toISOString(),
@@ -423,20 +450,43 @@ export function CashiersManager() {
     }
   };
 
+  const buildRevokeCashierSessionsPatch = (cashierId: string): Record<string, any> => {
+    const patch: Record<string, any> = {};
+    const nowIso = new Date().toISOString();
+    const rawSessions = profile?.activeSessions || {};
+    for (const [deviceId, session] of Object.entries(rawSessions)) {
+      if (session?.cashierId === cashierId) {
+        patch[`activeSessions.${deviceId}`] = deleteField();
+        patch[`revokedSessions.${deviceId}`] = nowIso;
+      }
+    }
+    return patch;
+  };
+
   const handleToggleCashierActive = (cashier: CashierProfile, active: boolean) => {
     if (!userProfileRef) return;
     const nextList = cashiers.map((c) => (c.id === cashier.id ? { ...c, active } : c));
-    updateDocumentNonBlocking(userProfileRef, { cashiers: nextList });
+    const revokePatch = active ? {} : buildRevokeCashierSessionsPatch(cashier.id);
+    updateDocumentNonBlocking(userProfileRef, { cashiers: nextList, ...revokePatch });
     toast({
       title: active ? `${cashier.name} reactivado` : `${cashier.name} pausado`,
+      description: !active && Object.keys(revokePatch).length > 0
+        ? "Se cerró automáticamente su sesión activa en caja."
+        : undefined,
     });
   };
 
   const handleConfirmDeleteCashier = () => {
     if (!userProfileRef || !cashierToDelete) return;
     const nextList = cashiers.filter((c) => c.id !== cashierToDelete.id);
-    updateDocumentNonBlocking(userProfileRef, { cashiers: nextList });
-    toast({ title: `Cajero ${cashierToDelete.name} eliminado` });
+    const revokePatch = buildRevokeCashierSessionsPatch(cashierToDelete.id);
+    updateDocumentNonBlocking(userProfileRef, { cashiers: nextList, ...revokePatch });
+    toast({
+      title: `Cajero ${cashierToDelete.name} eliminado`,
+      description: Object.keys(revokePatch).length > 0
+        ? "También se cerró su sesión remota y se liberó el cupo de caja."
+        : undefined,
+    });
     setCashierToDelete(null);
   };
 
@@ -638,7 +688,7 @@ export function CashiersManager() {
               type="button"
               onClick={openCreateCashier}
               disabled={reachedCashierLimit}
-              className="h-8 px-3 text-xs font-medium rounded-lg bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-white shadow-sm hover:opacity-95 transition-all duration-150 active:scale-[0.98] disabled:opacity-50"
+              className="h-8 px-3 text-xs font-medium rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-2xs transition-colors active:scale-[0.98] disabled:opacity-50"
             >
               {reachedCashierLimit ? `Cupo lleno (${cashiers.length}/${limits.maxCashiers})` : "Nuevo cajero"}
             </Button>
@@ -697,8 +747,17 @@ export function CashiersManager() {
                             <span className="truncate text-sm font-semibold text-slate-900">
                               {cashier.name}
                             </span>
-                            <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-600">
-                              Cajero
+                            <span
+                              className={cn(
+                                "rounded-full border px-2 py-0.5 text-[10px] font-medium",
+                                cashier.role === "manager"
+                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                  : cashier.role === "technician"
+                                    ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                                    : "border-slate-200 bg-slate-50 text-slate-600"
+                              )}
+                            >
+                              {CASHIER_ROLE_PRESETS[cashier.role]?.label || "Cajero"}
                             </span>
                             {!cashier.active && (
                               <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
@@ -837,7 +896,7 @@ export function CashiersManager() {
                   type="button"
                   onClick={handleSaveOwnerPin}
                   disabled={isSavingOwnerPin || !newOwnerPin.trim()}
-                  className="h-9 px-4 text-xs font-medium rounded-lg bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 text-white shadow-sm hover:opacity-95 transition-all duration-150 active:scale-[0.98] w-full"
+                  className="h-9 px-4 text-xs font-medium rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-2xs transition-colors active:scale-[0.98] w-full"
                 >
                   {isSavingOwnerPin && (
                     <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
@@ -958,6 +1017,39 @@ export function CashiersManager() {
               </div>
             </div>
 
+            {/* Plantilla rápida de rol (rellena los permisos base en 1 clic; editable abajo) */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-xs font-medium text-slate-700">Rol / Plantilla rápida</Label>
+                <span className="text-[11px] text-slate-400">Puedes ajustar los permisos debajo</span>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {(Object.values(CASHIER_ROLE_PRESETS)).map((preset) => {
+                  const selected = formState.role === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => applyRolePreset(preset.id)}
+                      className={cn(
+                        "rounded-xl border p-2.5 text-left transition-all",
+                        selected
+                          ? "border-blue-500 bg-blue-50/50 ring-1 ring-blue-500/20"
+                          : "border-slate-200/80 bg-white hover:border-slate-300 hover:bg-slate-50/70"
+                      )}
+                    >
+                      <p className={cn("text-xs font-semibold", selected ? "text-blue-700" : "text-slate-900")}>
+                        {preset.label}
+                      </p>
+                      <p className="mt-0.5 text-[10px] leading-snug text-slate-500 line-clamp-2">
+                        {preset.description}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Módulos permitidos */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
@@ -1061,7 +1153,7 @@ export function CashiersManager() {
               type="button"
               onClick={handleSaveCashier}
               disabled={isSavingCashier}
-              className="h-9 rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 px-5 text-xs font-semibold text-white shadow-sm hover:opacity-95"
+              className="h-9 rounded-xl bg-blue-600 hover:bg-blue-700 px-5 text-xs font-semibold text-white shadow-2xs transition-colors"
             >
               {isSavingCashier ? "Guardando..." : formState.id ? "Guardar cajero" : "Crear cajero"}
             </Button>

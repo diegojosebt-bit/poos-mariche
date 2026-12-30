@@ -57,7 +57,7 @@ export function HoldSaleDialog({ children, onHoldSale, disabled }: HoldSaleDialo
           <Button type="button" variant="outline" className="border-slate-200 bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-50" onClick={() => setOpen(false)}>
             Cancelar
           </Button>
-          <Button type="submit" onClick={handleConfirm} disabled={!name.trim()} className="bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold shadow-md shadow-blue-500/25">
+          <Button type="submit" onClick={handleConfirm} disabled={!name.trim()} className="bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-2xs transition-colors">
             Aparcar Venta
           </Button>
         </DialogFooter>

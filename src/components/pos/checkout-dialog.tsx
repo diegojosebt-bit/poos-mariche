@@ -25,10 +25,14 @@ import {
     ArrowRight, 
     RotateCcw,
     User,
+    UserPlus,
+    ChevronDown,
+    Search,
     Wallet,
     AlertCircle,
     Check
 } from "lucide-react";
+import { collection, getDocs, limit, query, where } from "firebase/firestore";
 import { useToast } from "@/hooks/use-toast";
 import { ReceiptView, handlePrintReceipt } from "./receipt-view";
 import { useCurrency } from "@/hooks/use-currency";
@@ -55,6 +59,7 @@ type CheckoutDialogProps = {
     changeGiven: Payment[],
     totalChangeInUSD: number,
     repairAllocations?: Record<string, number>,
+    customerOverride?: { name?: string; id?: string },
   ) => Promise<Sale | null>;
   onClearCart: () => void;
   isRepairSale?: boolean;
@@ -63,6 +68,7 @@ type CheckoutDialogProps = {
   nonRepairTotal?: number;
   customerName?: string;
   customerID?: string;
+  onCustomerChange?: (name: string, id: string) => void;
 };
 
 const PAYMENT_METHODS: { 
@@ -103,7 +109,8 @@ export function CheckoutDialog({
     repairEntries = [],
     nonRepairTotal = 0,
     customerName, 
-    customerID 
+    customerID,
+    onCustomerChange,
 }: CheckoutDialogProps) {
   const [internalOpen, setInternalOpen] = useState(false);
   const isControlled = controlledOpen !== undefined;
@@ -115,9 +122,60 @@ export function CheckoutDialog({
   const [completedSale, setCompletedSale] = useState<Sale | null>(null);
   const [completedRepairData, setCompletedRepairData] = useState<RepairJob | null | undefined>(null);
   const [wasRepairSale, setWasRepairSale] = useState(false);
+  const [customerOpen, setCustomerOpen] = useState(false);
+  const [inlineCustomerName, setInlineCustomerName] = useState(customerName || "");
+  const [inlineCustomerID, setInlineCustomerID] = useState(customerID || "");
+  const [foundCustomerName, setFoundCustomerName] = useState<string | null>(null);
+  const [isSearchingCustomer, setIsSearchingCustomer] = useState(false);
   const { toast } = useToast();
   const { firestore, user } = useFirebase();
   const { format: formatCurrency, getSymbol, convert, bcvRate, isLoading: currencyLoading } = useCurrency();
+
+  useEffect(() => {
+    if (open) {
+      setInlineCustomerName(customerName || "");
+      setInlineCustomerID(customerID || "");
+      setCustomerOpen(false);
+      setFoundCustomerName(null);
+      setIsSearchingCustomer(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  // Autocompletado de cliente SOLO cuando el usuario abre el bloque opcional y escribe >= 5 chars (0 lecturas en cobros rápidos)
+  useEffect(() => {
+    if (!open || !customerOpen || isRepairSale || !inlineCustomerID || inlineCustomerID.trim().length < 5 || !firestore || !user) {
+      setFoundCustomerName(null);
+      setIsSearchingCustomer(false);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setIsSearchingCustomer(true);
+      try {
+        const q = query(
+          collection(firestore, 'users', user.uid, 'sale_transactions'),
+          where('customerID', '==', inlineCustomerID.toUpperCase().trim()),
+          limit(1)
+        );
+        const snap = await getDocs(q);
+        if (!cancelled && !snap.empty) {
+          const data = snap.docs[0].data();
+          if (data?.customerName) setFoundCustomerName(data.customerName);
+        } else if (!cancelled) {
+          setFoundCustomerName(null);
+        }
+      } catch {
+        // Silencioso en offline
+      } finally {
+        if (!cancelled) setIsSearchingCustomer(false);
+      }
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [inlineCustomerID, firestore, user, open, customerOpen, isRepairSale]);
   const [payments, setPayments] = useState<TempPayment[]>([]);
   const [changePayments, setChangePayments] = useState<TempPayment[]>([]);
   const [isGivingChange, setIsGivingChange] = useState(false);
@@ -272,6 +330,9 @@ export function CheckoutDialog({
             finalChangeGiven,
             finalTotalChangeUSD,
             repairEntries.length > 1 ? activeAllocations : undefined,
+            !isRepairSale
+                ? { name: inlineCustomerName.trim(), id: inlineCustomerID.trim() }
+                : undefined,
         );
         
         if(sale) {
@@ -374,7 +435,7 @@ export function CheckoutDialog({
                       <Printer className="mr-1.5 h-3.5 w-3.5 text-blue-600" />
                       Imprimir comprobante
                   </Button>
-                  <Button onClick={handleCloseAndReset} className="flex-1 h-9 rounded-xl sm:rounded-lg font-medium text-xs bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-sm">
+                  <Button onClick={handleCloseAndReset} className="flex-1 h-9 rounded-xl sm:rounded-lg font-medium text-xs bg-blue-600 hover:bg-blue-700 text-white shadow-xs">
                       {wasRepairSale ? (
                         <>
                           <ArrowRight className="mr-1.5 h-3.5 w-3.5" />
@@ -396,9 +457,6 @@ export function CheckoutDialog({
             <div className="px-4 py-3 sm:px-5 border-b border-slate-100 shrink-0 bg-white">
                 <DialogHeader className="space-y-0 pr-12 text-left">
                     <div className="flex h-11 items-center gap-2 sm:h-auto flex-wrap">
-                        <div className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 via-blue-500 to-indigo-600 text-white shadow-sm">
-                            <Wallet className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                        </div>
                         <DialogTitle className="text-sm sm:text-[15px] font-semibold tracking-tight text-slate-900 leading-none sm:leading-tight">
                             Procesar Pago
                         </DialogTitle>
@@ -409,9 +467,9 @@ export function CheckoutDialog({
                             BCV <span className="font-semibold tabular-nums ml-1">{formatCurrency(bcvRate)} Bs</span>
                         </Badge>
                     </div>
-                    {customerName && (
+                    {isRepairSale && customerName && (
                         <div className="flex items-center gap-1.5 text-[11px] text-slate-500 pt-1">
-                            <User className="w-3 h-3 text-blue-600 shrink-0" />
+                            <User className="w-3 h-3 text-slate-400 shrink-0" />
                             <span className="font-medium text-slate-800 truncate max-w-[190px] sm:max-w-[260px]">{customerName}</span>
                             {customerID && <span className="text-[10px] text-slate-400 font-mono">({customerID})</span>}
                         </div>
@@ -422,8 +480,95 @@ export function CheckoutDialog({
             {/* Contenido Principal */}
             <div className={cn("grid grid-cols-1 gap-3 px-4 py-3 sm:px-5 sm:py-3.5 flex-1 min-h-0 overflow-y-auto bg-white", isGivingChange && "md:grid-cols-2")}>
                 <div className="space-y-2.5">
-                    {/* Hero Card Luminoso: Total a Cobrar */}
-                    <div className="relative overflow-hidden p-3 sm:p-3.5 rounded-xl bg-gradient-to-br from-blue-50/60 via-white to-emerald-50/45 border border-blue-200/80 shadow-sm">
+                    {/* Cliente opcional inline (evita doble modal antes de cobrar) */}
+                    {!isRepairSale && (
+                        <div className="rounded-xl border border-slate-200/80 bg-white overflow-hidden">
+                            <button
+                                type="button"
+                                onClick={() => setCustomerOpen((prev) => !prev)}
+                                className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left hover:bg-slate-50/80 transition-colors"
+                            >
+                                <div className="flex items-center gap-2 min-w-0">
+                                    <UserPlus className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                                    <span className="text-xs font-medium text-slate-700 truncate">
+                                        {inlineCustomerName.trim()
+                                            ? inlineCustomerName.trim()
+                                            : "Cliente general"}
+                                    </span>
+                                    {inlineCustomerID.trim() && (
+                                        <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                                            ({inlineCustomerID.trim()})
+                                        </span>
+                                    )}
+                                </div>
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 shrink-0">
+                                    {inlineCustomerName.trim() || inlineCustomerID.trim() ? "Editar" : "Asignar cliente"}
+                                    <ChevronDown className={cn("h-3.5 w-3.5 transition-transform duration-200", customerOpen && "rotate-180")} />
+                                </span>
+                            </button>
+                            <SmoothCollapse open={customerOpen} collapseMargin={false}>
+                                <div className="px-3 pb-3 pt-2 border-t border-slate-100 bg-slate-50/60 space-y-2">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <div className="space-y-1">
+                                            <Label className="text-[10px] font-medium text-slate-500">
+                                                Cédula / RIF (Opcional)
+                                            </Label>
+                                            <div className="relative">
+                                                <Input
+                                                    value={inlineCustomerID}
+                                                    onChange={(e) => {
+                                                        const val = e.target.value;
+                                                        setInlineCustomerID(val);
+                                                        onCustomerChange?.(inlineCustomerName.trim(), val.trim());
+                                                    }}
+                                                    placeholder="V-12345678"
+                                                    className="h-8 text-xs rounded-lg bg-white border-slate-200 pr-7"
+                                                />
+                                                {isSearchingCustomer && (
+                                                    <Search className="h-3 w-3 text-slate-400 animate-pulse absolute right-2.5 top-1/2 -translate-y-1/2" />
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div className="space-y-1">
+                                            <Label className="text-[10px] font-medium text-slate-500">
+                                                Nombre completo
+                                            </Label>
+                                            <Input
+                                                value={inlineCustomerName}
+                                                onChange={(e) => {
+                                                    const val = e.target.value;
+                                                    setInlineCustomerName(val);
+                                                    onCustomerChange?.(val.trim(), inlineCustomerID.trim());
+                                                }}
+                                                placeholder="Ej: María Pérez"
+                                                className="h-8 text-xs rounded-lg bg-white border-slate-200"
+                                            />
+                                        </div>
+                                    </div>
+                                    {foundCustomerName && (
+                                        <div className="flex items-center justify-between gap-2 text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200/80 rounded-lg px-2.5 py-1">
+                                            <span className="truncate">Cliente encontrado: <strong>{foundCustomerName}</strong></span>
+                                            {inlineCustomerName.trim() !== foundCustomerName && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setInlineCustomerName(foundCustomerName);
+                                                        onCustomerChange?.(foundCustomerName, inlineCustomerID.trim());
+                                                    }}
+                                                    className="font-semibold underline shrink-0"
+                                                >
+                                                    Usar
+                                                </button>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            </SmoothCollapse>
+                        </div>
+                    )}
+
+                    {/* Hero Card Sobrio: Total a Cobrar */}
+                    <div className="relative overflow-hidden p-3 sm:p-3.5 rounded-xl bg-slate-50/90 border border-slate-200/90">
                         <div className="flex justify-between items-center mb-1">
                             <span className="text-[11px] text-slate-500 font-medium">
                                 Total a cobrar
@@ -461,7 +606,7 @@ export function CheckoutDialog({
                                 <div 
                                     className={cn(
                                         "h-full transition-all duration-300 rounded-full",
-                                        isPaidInFull ? "bg-emerald-500" : "bg-gradient-to-r from-blue-600 to-indigo-500"
+                                        isPaidInFull ? "bg-emerald-500" : "bg-blue-600"
                                     )}
                                     style={{ width: `${paymentProgress}%` }}
                                 />
@@ -853,7 +998,7 @@ export function CheckoutDialog({
                     size="default" 
                     onClick={handleConfirm} 
                     disabled={!canConfirm || isSubmitting} 
-                    className="w-full h-10 text-xs sm:text-sm font-medium rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-sm shadow-blue-500/25 transition-all"
+                    className="w-full h-10 text-xs sm:text-sm font-semibold rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-2xs transition-colors"
                 >
                     {isSubmitting ? (
                         <>

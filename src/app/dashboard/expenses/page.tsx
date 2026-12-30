@@ -293,7 +293,7 @@ function ExpensesContent() {
                         <AddExpenseDialog onAdded={handleExpenseAdded} isOpen={isAddOpen} setIsOpen={setIsAddOpen}>
                             <Button
                                 size="sm"
-                                className="h-10 flex-1 gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 px-4 text-xs font-semibold text-white shadow-sm shadow-emerald-500/25 transition-all hover:from-emerald-500 hover:to-teal-400 sm:h-9 sm:flex-none"
+                                className="h-10 flex-1 gap-1.5 rounded-xl bg-blue-600 px-4 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-blue-700 sm:h-9 sm:flex-none"
                             >
                                 <Plus className="h-4 w-4" />
                                 <span>Registrar Gasto</span>
@@ -509,20 +509,13 @@ function AddExpenseDialog({ children, onAdded, isOpen, setIsOpen }: { children: 
             <DialogTrigger asChild>{children}</DialogTrigger>
             <DialogContent className="w-[calc(100%-1.5rem)] sm:max-w-[440px] max-h-[90dvh] flex flex-col gap-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 sm:p-0 shadow-2xl">
                 <div className="shrink-0 border-b border-slate-100 bg-white px-4 py-4 sm:px-5">
-                    <DialogHeader className="space-y-0 pr-12 text-left">
-                        <div className="flex h-11 items-center gap-2.5 sm:h-auto">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-rose-500 to-rose-600 text-white shadow-sm">
-                                <Receipt className="h-4 w-4" />
-                            </span>
-                            <div className="min-w-0 text-left">
-                                <DialogTitle className="truncate text-sm font-semibold leading-none tracking-tight text-slate-900 sm:text-base sm:leading-tight">
-                                    Registrar Egreso
-                                </DialogTitle>
-                                <DialogDescription className="sr-only sm:not-sr-only sm:mt-0.5 sm:block text-[11px] font-normal text-slate-500">
-                                    Indica el concepto y el monto para descontarlo de tu saldo real.
-                                </DialogDescription>
-                            </div>
-                        </div>
+                    <DialogHeader className="space-y-0.5 pr-12 text-left">
+                        <DialogTitle className="truncate text-sm font-semibold tracking-tight text-slate-900 sm:text-base">
+                            Registrar egreso
+                        </DialogTitle>
+                        <DialogDescription className="text-[11px] font-normal text-slate-500">
+                            Indica el concepto y el monto para descontarlo de tu saldo real.
+                        </DialogDescription>
                     </DialogHeader>
                 </div>
 
@@ -639,7 +632,7 @@ function AddExpenseDialog({ children, onAdded, isOpen, setIsOpen }: { children: 
                         </Button>
                         <Button
                             type="submit"
-                            className="h-10 flex-1 rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 px-5 text-xs font-medium text-white shadow-sm shadow-blue-500/20 hover:from-blue-500 hover:to-indigo-500 sm:h-9 sm:flex-none sm:rounded-lg"
+                            className="h-10 flex-1 rounded-xl bg-blue-600 px-5 text-xs font-medium text-white shadow-2xs transition-colors hover:bg-blue-700 sm:h-9 sm:flex-none sm:rounded-lg"
                             disabled={loading || !description.trim()}
                         >
                             {loading ? "Procesando..." : "Confirmar salida"}

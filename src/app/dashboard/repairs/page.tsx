@@ -449,7 +449,7 @@ function RepairsContent() {
                         <ExportRepairsDialog repairs={repairJobs || []} />
                         <Button
                             size="sm"
-                            className="h-9 flex-1 gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-emerald-500/25 transition-all hover:from-emerald-500 hover:to-teal-400 sm:flex-none sm:px-4"
+                            className="h-9 flex-1 gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-blue-700 sm:flex-none sm:px-4"
                             aria-label="Nueva reparación"
                             title="Nueva reparación"
                             onClick={() => {
@@ -475,7 +475,7 @@ function RepairsContent() {
                         const remaining = Math.max(0, Number(job.estimatedCost || 0) - Number(job.amountPaid || 0));
                         const hasDebt = !job.isDeleted && remaining > 0.009 && !job.isPaid;
                         return hasDebt
-                            ? "bg-rose-100/75 hover:bg-rose-100 shadow-[inset_4px_0_0_#e11d48]"
+                            ? "bg-rose-50/55 hover:bg-rose-50/90 shadow-[inset_3px_0_0_#f43f5e]"
                             : "bg-white hover:bg-slate-50/70";
                     }}
                     mobileCardRender={(job, table) => <MobileRepairCard job={job} table={table} />}
@@ -632,7 +632,7 @@ function RepairsContent() {
                                             setSelectedRepairIds([]);
                                             router.push(prepared.url);
                                         }}
-                                        className="h-9 rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 px-3.5 text-xs font-semibold text-white shadow-sm hover:opacity-95"
+                                        className="h-9 rounded-xl bg-blue-600 hover:bg-blue-700 px-3.5 text-xs font-semibold text-white shadow-2xs transition-colors"
                                     >
                                         <DollarSign className="mr-1 h-3.5 w-3.5" />
                                         Cobrar ({selectedJobs.length})

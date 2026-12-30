@@ -5,7 +5,9 @@ import * as PopoverPrimitive from "@radix-ui/react-popover"
 
 import { cn } from "@/lib/utils"
 
-const Popover = PopoverPrimitive.Root
+const Popover = (props: React.ComponentProps<typeof PopoverPrimitive.Root>) => (
+  <PopoverPrimitive.Root modal={false} {...props} />
+)
 
 const PopoverTrigger = PopoverPrimitive.Trigger
 

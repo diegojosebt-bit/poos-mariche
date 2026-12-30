@@ -51,7 +51,7 @@ export function CashReconciliationDialog({ openSales, targetCashierId, targetCas
   const keepDraftRef = useRef(false);
   const cashierMode = hasCashierSystemActive(profile);
   const currentOperatorId = activeOperator?.id || OWNER_OPERATOR_ID;
-  const isAdminOrOwner = !cashierMode || !activeOperator || activeOperator.isOwner || canOperatorPerform(activeOperator, 'canViewAllCashiersReports');
+  const isOwnerOperator = !cashierMode || !activeOperator || activeOperator.isOwner;
   const closingCashierId = targetCashierId || activeOperator?.id || OWNER_OPERATOR_ID;
   const closingCashierName = targetCashierName || activeOperator?.name || profile?.accountName || 'Dueño';
   const currency = useCurrency();
@@ -99,7 +99,7 @@ export function CashReconciliationDialog({ openSales, targetCashierId, targetCas
       cashierMode &&
       draftCashierId &&
       draftCashierId !== currentOperatorId &&
-      !isAdminOrOwner
+      !isOwnerOperator
     ) {
       clearDraft('reconciliation');
       router.replace('/dashboard/reports', { scroll: false });
@@ -120,7 +120,7 @@ export function CashReconciliationDialog({ openSales, targetCashierId, targetCas
     setCompletedReconciliation(null);
     setIsOpen(true);
     router.replace('/dashboard/reports', { scroll: false });
-  }, [restoreToken, drafts.reconciliation, cashierMode, currentOperatorId, isAdminOrOwner, clearDraft, router]);
+  }, [restoreToken, drafts.reconciliation, cashierMode, currentOperatorId, isOwnerOperator, clearDraft, router]);
 
   const {
     expectedAmounts,
@@ -425,7 +425,7 @@ export function CashReconciliationDialog({ openSales, targetCashierId, targetCas
           <DialogTrigger asChild>
             <Button
               size="sm"
-              className="h-9 flex-1 sm:flex-none shrink-0 gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 px-3.5 text-xs font-semibold text-white shadow-sm shadow-emerald-500/20"
+              className="h-9 flex-1 sm:flex-none shrink-0 gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-3.5 text-xs font-semibold text-white shadow-2xs transition-colors"
               disabled={transactionCount === 0}
               title={
                 transactionCount === 0
@@ -473,7 +473,7 @@ export function CashReconciliationDialog({ openSales, targetCashierId, targetCas
 
               <DialogTrigger asChild>
                 <Button
-                  className="h-10 sm:h-9 w-full sm:w-auto shrink-0 rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 px-4 text-xs font-semibold text-white shadow-sm shadow-emerald-500/20"
+                  className="h-10 sm:h-9 w-full sm:w-auto shrink-0 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 text-xs font-semibold text-white shadow-2xs transition-colors"
                   disabled={transactionCount === 0}
                 >
                   <DoorClosed className="mr-1.5 h-4 w-4" />
@@ -521,7 +521,7 @@ export function CashReconciliationDialog({ openSales, targetCashierId, targetCas
                     <Button onClick={onPrint} variant="outline" className="h-10 sm:h-9 flex-1 rounded-xl sm:rounded-lg border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50">
                         <Printer className="mr-1.5 h-4 w-4 text-blue-600" /> Imprimir Ticket
                     </Button>
-                    <Button onClick={handleFinishAndReset} className="h-10 sm:h-9 flex-1 rounded-xl sm:rounded-lg bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 text-xs font-medium text-white shadow-sm">
+                    <Button onClick={handleFinishAndReset} className="h-10 sm:h-9 flex-1 rounded-xl sm:rounded-lg bg-blue-600 hover:bg-blue-700 text-xs font-medium text-white shadow-2xs transition-colors">
                         Finalizar y Salir
                     </Button>
                 </div>
@@ -719,7 +719,7 @@ export function CashReconciliationDialog({ openSales, targetCashierId, targetCas
                     <Button variant="outline" onClick={handleMinimize} className="h-10 sm:h-9 flex-1 sm:flex-none rounded-xl sm:rounded-lg border-slate-200 bg-white px-4 text-xs font-medium text-slate-600 hover:bg-slate-50">
                         Continuar vendiendo
                     </Button>
-                    <Button onClick={handleCloseDay} disabled={isClosing} className="h-10 sm:h-9 flex-1 sm:flex-none rounded-xl sm:rounded-lg bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 px-5 text-xs font-medium text-white shadow-sm">
+                    <Button onClick={handleCloseDay} disabled={isClosing} className="h-10 sm:h-9 flex-1 sm:flex-none rounded-xl sm:rounded-lg bg-blue-600 hover:bg-blue-700 px-5 text-xs font-medium text-white shadow-2xs transition-colors">
                         {isClosing ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1.5 h-4 w-4" />}
                         Procesar cierre ahora
                     </Button>

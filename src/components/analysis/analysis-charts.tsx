@@ -44,6 +44,26 @@ const DONUT_COLORS = [
   "#64748B", // Pizarra
 ];
 
+const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Lun -> Dom
+const WEEKDAY_SHORT: Record<number, string> = {
+  1: "Lun",
+  2: "Mar",
+  3: "Mié",
+  4: "Jue",
+  5: "Vie",
+  6: "Sáb",
+  0: "Dom",
+};
+const WEEKDAY_FULL: Record<number, string> = {
+  1: "Lunes",
+  2: "Martes",
+  3: "Miércoles",
+  4: "Jueves",
+  5: "Viernes",
+  6: "Sábado",
+  0: "Domingo",
+};
+
 /**
  * Gráfica de barras verticales redondeadas (Recharts).
  * CERO lecturas extras: calcula todo con `useMemo` a partir del array `days` ya en memoria.
@@ -51,17 +71,49 @@ const DONUT_COLORS = [
 export function AnalysisBarChart({
   days,
   monthLabel,
+  year,
+  monthIndex,
   symbol,
   format,
 }: {
   days: AnalysisDayPoint[];
   monthLabel: string;
+  year: number;
+  monthIndex: number;
   symbol: string;
   format: (value: number) => string;
 }) {
-  const [granularity, setGranularity] = useState<"weekly" | "daily">("weekly");
+  const [granularity, setGranularity] = useState<"weekly" | "daily" | "weekday">("weekly");
 
   const chartData = useMemo(() => {
+    if (granularity === "weekday") {
+      const acc = new Map<number, { ventas: number; utilidad: number; count: number; activeDays: number }>();
+      WEEKDAY_ORDER.forEach((wd) => acc.set(wd, { ventas: 0, utilidad: 0, count: 0, activeDays: 0 }));
+
+      days.forEach((d) => {
+        const dayNum = parseInt(d.day, 10);
+        if (!Number.isFinite(dayNum)) return;
+        const wd = new Date(year, monthIndex, dayNum).getDay();
+        const entry = acc.get(wd);
+        if (!entry) return;
+        entry.ventas += d.value;
+        entry.utilidad += Math.max(0, d.profit);
+        entry.count += d.count;
+        if (d.value > 0) entry.activeDays += 1;
+      });
+
+      return WEEKDAY_ORDER.map((wd) => {
+        const entry = acc.get(wd)!;
+        return {
+          label: WEEKDAY_SHORT[wd],
+          fullLabel: `${WEEKDAY_FULL[wd]} (${entry.activeDays} ${entry.activeDays === 1 ? "día activo" : "días activos"})`,
+          ventas: Number(entry.ventas.toFixed(2)),
+          utilidad: Number(entry.utilidad.toFixed(2)),
+          count: entry.count,
+        };
+      });
+    }
+
     if (granularity === "daily") {
       return days.map((d) => ({
         label: d.day,
@@ -92,14 +144,25 @@ export function AnalysisBarChart({
       });
     }
     return buckets;
-  }, [days, granularity]);
+  }, [days, granularity, year, monthIndex]);
+
+  const bestDay = useMemo(() => {
+    let best: AnalysisDayPoint | null = null;
+    for (const d of days) {
+      if (d.value > (best?.value ?? 0)) best = d;
+    }
+    return best && best.value > 0 ? best : null;
+  }, [days]);
 
   return (
     <section className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold text-slate-900">Ventas y Utilidad</h2>
-          <p className="text-xs text-slate-500">{monthLabel} · Comparativa en {symbol}</p>
+          <p className="text-xs text-slate-500">
+            {monthLabel} · Comparativa en {symbol}
+            {bestDay ? ` · Mejor día: ${bestDay.day} (${symbol}${format(bestDay.value)})` : ""}
+          </p>
         </div>
         <div className="inline-flex items-center rounded-xl border border-[#E5E7EB] bg-slate-50 p-0.5 text-xs">
           <button
@@ -126,6 +189,18 @@ export function AnalysisBarChart({
           >
             Diario
           </button>
+          <button
+            type="button"
+            onClick={() => setGranularity("weekday")}
+            className={cn(
+              "rounded-lg px-2.5 py-1 font-medium transition-colors",
+              granularity === "weekday"
+                ? "bg-white text-slate-900 shadow-2xs"
+                : "text-slate-500 hover:text-slate-800"
+            )}
+          >
+            Lun–Dom
+          </button>
         </div>
       </div>
 
@@ -135,8 +210,8 @@ export function AnalysisBarChart({
             <BarChart
               data={chartData}
               margin={{ top: 10, right: 8, left: -12, bottom: 2 }}
-              barGap={granularity === "weekly" ? 8 : 2}
-              barCategoryGap={granularity === "weekly" ? "26%" : "18%"}
+              barGap={granularity === "daily" ? 2 : 8}
+              barCategoryGap={granularity === "daily" ? "18%" : "26%"}
             >
               <defs>
                 <linearGradient id="analysisSalesBar" x1="0" y1="0" x2="0" y2="1">
@@ -204,14 +279,14 @@ export function AnalysisBarChart({
                 name="Ventas"
                 fill="url(#analysisSalesBar)"
                 radius={[8, 8, 4, 4]}
-                maxBarSize={granularity === "weekly" ? 28 : 12}
+                maxBarSize={granularity === "daily" ? 12 : 28}
               />
               <Bar
                 dataKey="utilidad"
                 name="Utilidad"
                 fill="url(#analysisProfitBar)"
                 radius={[8, 8, 4, 4]}
-                maxBarSize={granularity === "weekly" ? 28 : 12}
+                maxBarSize={granularity === "daily" ? 12 : 28}
               />
             </BarChart>
           </ResponsiveContainer>
@@ -449,6 +524,109 @@ export function AnalysisDonutChart({
             </div>
           </>
         )}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Descomposición visual del ingreso mensual (Costo mercancía · Gastos operativos · Utilidad neta).
+ * CERO lecturas extras: calculado con `useMemo` a partir del mismo doc `stats_monthly`.
+ */
+export function AnalysisIncomeBreakdown({
+  sales,
+  cost,
+  profit,
+  expenses,
+  symbol,
+  format,
+}: {
+  sales: number;
+  cost: number;
+  profit: number;
+  expenses: number;
+  symbol: string;
+  format: (value: number) => string;
+}) {
+  const breakdown = useMemo(() => {
+    const resolvedCost = cost > 0 ? cost : Math.max(0, sales - profit);
+    const net = profit - expenses;
+    const positiveNet = Math.max(0, net);
+    const totalBase = Math.max(sales, resolvedCost + expenses + positiveNet, 0.01);
+
+    const segments = [
+      {
+        key: "cost",
+        label: "Costo mercancía",
+        value: resolvedCost,
+        pct: (resolvedCost / totalBase) * 100,
+        barClass: "bg-blue-500",
+        dotClass: "bg-blue-500",
+        textClass: "text-slate-900",
+      },
+      {
+        key: "expenses",
+        label: "Gastos operativos",
+        value: Math.max(0, expenses),
+        pct: (Math.max(0, expenses) / totalBase) * 100,
+        barClass: "bg-rose-500",
+        dotClass: "bg-rose-500",
+        textClass: "text-rose-700",
+      },
+      {
+        key: "net",
+        label: "Utilidad neta",
+        value: net,
+        pct: (positiveNet / totalBase) * 100,
+        barClass: "bg-emerald-500",
+        dotClass: "bg-emerald-500",
+        textClass: net >= 0 ? "text-emerald-700" : "text-rose-600",
+      },
+    ];
+    return { segments, net };
+  }, [sales, cost, profit, expenses]);
+
+  return (
+    <section className="rounded-2xl border border-slate-200/70 bg-white p-4 sm:p-5 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-slate-900">Descomposición del ingreso</h2>
+        <span className="text-xs font-medium tabular-nums text-slate-500">
+          Base: <strong className="font-semibold text-slate-800">{symbol}{format(sales)}</strong>
+        </span>
+      </div>
+
+      {/* Barra apilada proporcional */}
+      <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-100">
+        {breakdown.segments.map((seg) =>
+          seg.pct > 0 ? (
+            <div
+              key={seg.key}
+              style={{ width: `${Math.max(2, seg.pct)}%` }}
+              className={cn("h-full transition-all duration-300", seg.barClass)}
+              title={`${seg.label}: ${symbol}${format(seg.value)} (${seg.pct.toFixed(1)}%)`}
+            />
+          ) : null
+        )}
+      </div>
+
+      {/* 3 métricas alineadas */}
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 pt-0.5">
+        {breakdown.segments.map((seg) => (
+          <div key={seg.key} className="flex items-center justify-between sm:flex-col sm:items-start gap-1 rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+              <span className={cn("h-2 w-2 rounded-full shrink-0", seg.dotClass)} />
+              {seg.label}
+            </span>
+            <div className="flex items-baseline gap-1.5 tabular-nums">
+              <span className={cn("text-sm font-bold", seg.textClass)}>
+                {seg.value < 0 ? "-" : ""}{symbol}{format(Math.abs(seg.value))}
+              </span>
+              <span className="text-[10px] font-medium text-slate-400">
+                {seg.pct.toFixed(0)}%
+              </span>
+            </div>
+          </div>
+        ))}
       </div>
     </section>
   );

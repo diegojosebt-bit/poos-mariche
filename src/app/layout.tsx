@@ -4,9 +4,17 @@ import { cn } from '@/lib/utils';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Cobranza Online - Gestión de Negocio',
+  metadataBase: new URL('https://cobranza.store'),
+  title: {
+    default: 'Cobranza Online - Gestión de Negocio',
+    template: '%s · Cobranza Online',
+  },
   description: 'Sistema de gestión integral para ventas, inventario, caja, reparaciones y reportes de transacciones.',
+  applicationName: 'Cobranza Online',
   manifest: '/manifest.json',
+  formatDetection: {
+    telephone: false,
+  },
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: 'any' },
@@ -22,8 +30,26 @@ export const metadata: Metadata = {
     title: 'Cobranza Online',
   },
   openGraph: {
+    type: 'website',
+    locale: 'es_VE',
+    url: 'https://cobranza.store',
+    siteName: 'Cobranza Online',
     title: 'Cobranza Online - Gestión de Negocio',
     description: 'Sistema de gestión integral para ventas, inventario, caja, reparaciones y reportes de transacciones.',
+    images: [
+      {
+        url: '/og-image.png',
+        width: 1200,
+        height: 630,
+        alt: 'Cobranza Online - POS, Inventario, Reparaciones y Cierre de Caja',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Cobranza Online - Gestión de Negocio',
+    description: 'Sistema de gestión integral para ventas, inventario, caja, reparaciones y reportes de transacciones.',
+    images: ['/og-image.png'],
   },
 };
 
@@ -36,7 +62,7 @@ export const viewport: Viewport = {
   // Permite pintar bajo el notch y usar env(safe-area-inset-*).
   viewportFit: 'cover',
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#0B61C1' },
+    { media: '(prefers-color-scheme: light)', color: '#2563EB' },
     { media: '(prefers-color-scheme: dark)', color: '#0A0F1D' },
   ],
 };

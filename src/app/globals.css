@@ -106,36 +106,15 @@
   }
 
   /*
-   * Hueco de la barra de scroll.
-   *
-   * Radix (react-remove-scroll) bloquea el scroll al abrir diálogos, hojas y
-   * menús, y compensa el ancho de la barra agregando un margen a <body>.
-   * Si además reservamos el hueco con `scrollbar-gutter: stable`, la
-   * compensación se duplica y toda la interfaz salta unos píxeles al abrir
-   * y al cerrar el panel.
-   *
-   * Solución: reservar el hueco sólo mientras NO hay un panel abierto. Al
-   * abrirlo, el hueco se libera y la compensación de Radix deja el contenido
-   * exactamente donde estaba (y el overlay cubre todo el ancho).
+   * Reserva estable de la barra de scroll en escritorio.
+   * Mantener `overflow-y: scroll` + `scrollbar-gutter: stable` fijo en <html>
+   * evita que el ancho útil de la app cambie al navegar entre páginas o al
+   * abrir cualquier desplegable (<Select>, <DropdownMenu>, <Popover>, <Dialog>, <Sheet>).
    */
   @media (min-width: 768px) {
-    html:not(:has(body[data-scroll-locked])) {
-      scrollbar-gutter: stable;
-    }
-  }
-
-  /*
-   * Navegadores sin soporte de :has(): se conserva el hueco reservado y se
-   * anula la compensación extra de Radix para que no haya salto.
-   */
-  @supports not selector(:has(*)) {
     html {
+      overflow-y: scroll;
       scrollbar-gutter: stable;
-    }
-
-    html body[data-scroll-locked] {
-      margin-right: 0 !important;
-      padding-right: 0 !important;
     }
   }
 
@@ -409,4 +388,30 @@
   .mm-bump {
     animation: none;
   }
+}
+
+/* ------------------------------------------------------------------
+   Neutralización global de saltos por Radix (`react-remove-scroll`).
+   Al abrir cualquier <Select>, <Dialog>, <Sheet> o <AlertDialog>,
+   `react-remove-scroll-bar` inyecta en <head> `body[data-scroll-locked]`
+   con `overflow: hidden !important` y `margin-right: Xpx !important`.
+   Con especificidad superior (`:root body[data-scroll-locked]`) fuera de
+   @layer anulamos el desplazamiento horizontal y la pérdida de `sticky`,
+   mientras el bloqueo por rueda/táctil de Radix sigue activo vía JS.
+------------------------------------------------------------------ */
+:root body[data-scroll-locked] {
+  overflow: visible !important;
+  margin-right: 0 !important;
+  padding-right: 0 !important;
+  margin-left: 0 !important;
+  padding-left: 0 !important;
+  --removed-body-scroll-bar-size: 0px !important;
+}
+
+:root .right-scroll-bar-position {
+  right: 0 !important;
+}
+
+:root .width-before-scroll-bar {
+  margin-right: 0 !important;
 }

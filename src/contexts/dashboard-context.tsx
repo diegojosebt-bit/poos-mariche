@@ -11,7 +11,32 @@ import {
 import { getOrCreateDeviceId } from '@/lib/device-session';
 
 const ACTIVE_OPERATOR_KEY = 'mm_active_operator_id';
+const OWNER_PROOF_KEY = 'mm_owner_session_proof';
 const REGISTER_NAME_KEY = 'mm_register_name';
+
+/**
+ * Huella síncrona de sesión de dueño ligada al `uid`, al `securityPin` vigente
+ * y al `deviceId`. Si alguien fuerza `mm_active_operator_id = 'owner'` desde
+ * storage o si el dueño cambia su PIN desde otro equipo, la huella deja de
+ * coincidir y se exige el PIN nuevamente.
+ */
+function computeOwnerSessionProof(
+  uid: string | undefined,
+  securityPin: string | undefined,
+  deviceId: string,
+): string {
+  const input = `mm_owner_v1:${uid || ''}:${securityPin || ''}:${deviceId}`;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= ch + ((i & 0xff) << 3);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}`;
+}
 
 /**
  * DashboardContext - Almacén de Memoria Global (RAM Cache) + Operador Activo
@@ -35,7 +60,7 @@ type DashboardContextType = {
 
   // Operador activo en esta caja (Dueño o Cajero seleccionado con PIN)
   activeOperator: ActiveOperator | null;
-  selectOperator: (operator: ActiveOperator) => void;
+  selectOperator: (operator: ActiveOperator, securityPinOverride?: string) => void;
   clearActiveOperator: () => void;
   isOperatorPromptOpen: boolean;
   setIsOperatorPromptOpen: (open: boolean) => void;
@@ -96,22 +121,31 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const selectOperator = useCallback((operator: ActiveOperator) => {
+  const selectOperator = useCallback((operator: ActiveOperator, securityPinOverride?: string) => {
     setActiveOperator(operator);
     setIsOperatorPromptOpen(false);
     if (typeof window !== 'undefined') {
       try {
         sessionStorage.setItem(ACTIVE_OPERATOR_KEY, operator.id);
-        localStorage.setItem(ACTIVE_OPERATOR_KEY, operator.id);
+        if (operator.isOwner) {
+          // Seguridad: nunca persistir rol de dueño en localStorage entre reinicios del navegador.
+          localStorage.removeItem(ACTIVE_OPERATOR_KEY);
+          const deviceId = getOrCreateDeviceId();
+          const effectivePin = securityPinOverride !== undefined ? securityPinOverride : profile?.securityPin;
+          sessionStorage.setItem(
+            OWNER_PROOF_KEY,
+            computeOwnerSessionProof(profile?.uid, effectivePin, deviceId),
+          );
+          sessionStorage.setItem('mm_security_unlocked', 'true');
+        } else {
+          localStorage.setItem(ACTIVE_OPERATOR_KEY, operator.id);
+          sessionStorage.removeItem(OWNER_PROOF_KEY);
+          sessionStorage.removeItem('mm_security_unlocked');
+        }
       } catch {}
-      if (operator.isOwner) {
-        sessionStorage.setItem('mm_security_unlocked', 'true');
-      } else {
-        sessionStorage.removeItem('mm_security_unlocked');
-      }
     }
     setIsSecurityUnlocked(operator.isOwner);
-  }, []);
+  }, [profile?.uid, profile?.securityPin]);
 
   const clearActiveOperator = useCallback(() => {
     setActiveOperator(null);
@@ -121,6 +155,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       try {
         sessionStorage.removeItem(ACTIVE_OPERATOR_KEY);
         localStorage.removeItem(ACTIVE_OPERATOR_KEY);
+        sessionStorage.removeItem(OWNER_PROOF_KEY);
         sessionStorage.removeItem('mm_security_unlocked');
       } catch {}
     }
@@ -149,22 +184,31 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const storedId =
-      typeof window !== 'undefined'
-        ? (sessionStorage.getItem(ACTIVE_OPERATOR_KEY) || localStorage.getItem(ACTIVE_OPERATOR_KEY))
-        : null;
+    const sessionStoredId =
+      typeof window !== 'undefined' ? sessionStorage.getItem(ACTIVE_OPERATOR_KEY) : null;
+    const localStoredId =
+      typeof window !== 'undefined' ? localStorage.getItem(ACTIVE_OPERATOR_KEY) : null;
 
-    if (!storedId) {
-      setActiveOperator(null);
+    // Nunca restaurar 'owner' desde localStorage; solo desde sessionStorage con prueba válida.
+    if (sessionStoredId === OWNER_OPERATOR_ID) {
+      const storedProof = typeof window !== 'undefined' ? sessionStorage.getItem(OWNER_PROOF_KEY) : null;
+      const expectedProof = computeOwnerSessionProof(profile.uid, profile.securityPin, deviceId);
+      if (storedProof && storedProof === expectedProof && Boolean(profile.securityPin?.trim())) {
+        const owner = buildOwnerOperator(profile);
+        setActiveOperator((prev) =>
+          prev && prev.isOwner && prev.name === owner.name ? prev : owner
+        );
+        setIsSecurityUnlocked(true);
+        return;
+      }
+      clearActiveOperator();
       return;
     }
 
-    if (storedId === OWNER_OPERATOR_ID) {
-      const owner = buildOwnerOperator(profile);
-      setActiveOperator((prev) =>
-        prev && prev.isOwner && prev.name === owner.name ? prev : owner
-      );
-      setIsSecurityUnlocked(true);
+    const storedId = sessionStoredId || (localStoredId && localStoredId !== OWNER_OPERATOR_ID ? localStoredId : null);
+
+    if (!storedId) {
+      setActiveOperator(null);
       return;
     }
 

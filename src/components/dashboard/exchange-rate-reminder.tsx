@@ -1,8 +1,8 @@
 "use client";
 
 import { useCurrency } from "@/hooks/use-currency";
-import { Loader2, RefreshCw, RotateCcw, Wifi, WifiOff, MonitorDown, Smartphone, LogOut, User, ChevronDown, Users, Lock, Landmark, TrendingUp } from "lucide-react";
-import { hasCashierSystemActive } from "@/lib/cashiers";
+import { Loader2, RefreshCw, RotateCcw, Wifi, WifiOff, MonitorDown, LogOut, User, ChevronDown, Users, Lock, Landmark, TrendingUp } from "lucide-react";
+import { CASHIER_ROLE_PRESETS, hasCashierSystemActive } from "@/lib/cashiers";
 import { getOrCreateDeviceId, SESSION_KEY } from "@/lib/device-session";
 import { usePwaInstall } from "@/contexts/pwa-install-context";
 import { Button } from "../ui/button";
@@ -64,6 +64,7 @@ function AccountMenu({
     email,
     operatorName,
     operatorIsOwner,
+    operatorRoleLabel,
     showCashierSwitch,
     isSupervisorMode,
     supervisorHolder,
@@ -76,6 +77,7 @@ function AccountMenu({
     email?: string | null;
     operatorName?: string | null;
     operatorIsOwner?: boolean;
+    operatorRoleLabel?: string;
     showCashierSwitch?: boolean;
     isSupervisorMode?: boolean;
     supervisorHolder?: string | null;
@@ -102,10 +104,10 @@ function AccountMenu({
                     title="Menú de cuenta"
                 >
                     <div className={cn(
-                        "w-7 h-7 rounded-full flex items-center justify-center text-white shadow-sm shrink-0",
+                        "w-7 h-7 rounded-full flex items-center justify-center text-white shrink-0",
                         showCashierSwitch && !operatorIsOwner
                             ? "bg-emerald-600"
-                            : "bg-gradient-to-tr from-blue-600 via-blue-500 to-indigo-600"
+                            : "bg-slate-800"
                     )}>
                         <User className="w-3.5 h-3.5 text-white stroke-[2.2]" />
                     </div>
@@ -123,7 +125,7 @@ function AccountMenu({
                 <DropdownMenuLabel className="font-normal px-2.5 py-2">
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                         {showCashierSwitch
-                            ? (operatorIsOwner ? "Turno · Administrador" : "Turno · Cajero")
+                            ? (operatorIsOwner ? "Turno · Administrador" : `Turno · ${operatorRoleLabel || "Cajero"}`)
                             : "Sesión Activa"}
                     </p>
                     <p className="mt-0.5 truncate text-xs font-semibold text-slate-900">
@@ -370,14 +372,14 @@ export function ExchangeRateReminder() {
 
     return (
         <div className="sticky top-0 z-[40] border-b border-slate-200/90 bg-white/95 backdrop-blur-md text-slate-800 shadow-2xs pt-safe">
-            {/* ---------- Móvil: barra compacta con chips uniformes (h-8, sin iconos para dar espacio a En Espera) ---------- */}
-            <div className="flex h-14 items-center gap-2 px-3.5 py-2 md:hidden">
+            {/* ---------- Móvil: barra compacta con chips uniformes ---------- */}
+            <div className="flex h-14 items-center gap-1.5 px-2.5 sm:px-3.5 py-2 md:hidden">
                 <button
                     type="button"
                     onClick={handleReloadRate}
                     disabled={isUpdating}
                     aria-label="Recargar tasa BCV"
-                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-emerald-200/90 bg-gradient-to-r from-emerald-50/90 via-white to-white px-2 shadow-xs active:scale-[0.98] transition-all disabled:opacity-60"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-xl border border-slate-200/90 bg-white px-1.5 sm:px-2 shadow-2xs active:scale-[0.98] transition-all disabled:opacity-60"
                 >
                     <span className="text-[10px] font-semibold text-emerald-700">BCV</span>
                     <span className="text-xs font-bold leading-none tabular-nums text-slate-900">
@@ -387,7 +389,7 @@ export function ExchangeRateReminder() {
                 </button>
 
                 <div
-                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-blue-200/90 bg-gradient-to-r from-blue-50/90 via-white to-white px-2 shadow-xs"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-xl border border-slate-200/90 bg-white px-1.5 sm:px-2 shadow-2xs"
                     title="Tasa de reposición"
                 >
                     <TrendingUp className="h-3.5 w-3.5 text-blue-600 shrink-0" strokeWidth={2} />
@@ -403,30 +405,39 @@ export function ExchangeRateReminder() {
                     className="flex items-center gap-1.5 shrink-0 empty:hidden" 
                 />
 
-                <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-                    <div className="hidden sm:inline-flex h-8 items-center gap-1.5 px-2.5 rounded-xl bg-white border border-slate-200/90 shadow-xs">
-                        {isOnline ? <Wifi className="w-3.5 h-3.5 text-emerald-600" /> : <WifiOff className="w-3.5 h-3.5 text-rose-500" />}
-                        <span className={cn("text-[11px] font-semibold", isOnline ? "text-slate-700" : "text-rose-600")}>
-                            {isOnline ? "Online" : "Offline"}
-                        </span>
-                    </div>
+                <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                    {!isOnline && (
+                        <div className="inline-flex h-8 items-center gap-1 px-2 rounded-xl bg-rose-50 border border-rose-200 shadow-2xs">
+                            <WifiOff className="w-3.5 h-3.5 text-rose-600" />
+                            <span className="text-[10px] font-semibold text-rose-700">
+                                Offline
+                            </span>
+                        </div>
+                    )}
 
                     {shouldShowInstall && (
-                        <button
-                            type="button"
+                        <Button
+                            variant="outline"
+                            size="sm"
                             onClick={handleInstallClick}
                             aria-label="Instalar aplicación"
                             title="Instalar Cobranza Online"
-                            className="flex h-7 w-7 items-center justify-center rounded-full border border-emerald-200/90 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800 shadow-2xs transition-all active:scale-95"
+                            className="h-8 gap-1 rounded-full border-emerald-200/90 bg-emerald-50/90 px-2.5 text-[11px] font-semibold text-emerald-700 shadow-2xs hover:border-emerald-300 hover:bg-emerald-100 hover:text-emerald-800 shrink-0 transition-all active:scale-95"
                         >
-                            <Smartphone className="h-3.5 w-3.5" strokeWidth={1.9} />
-                        </button>
+                            <MonitorDown className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} />
+                            <span>Instalar</span>
+                        </Button>
                     )}
 
                     <AccountMenu
                         email={profile?.email || user?.email}
                         operatorName={activeOperator?.name}
                         operatorIsOwner={activeOperator?.isOwner}
+                        operatorRoleLabel={
+                            activeOperator && !activeOperator.isOwner
+                                ? CASHIER_ROLE_PRESETS[activeOperator.role]?.label
+                                : undefined
+                        }
                         showCashierSwitch={cashierMode}
                         isSupervisorMode={isSupervisorMode}
                         supervisorHolder={supervisorRegisterHolder}
@@ -439,32 +450,22 @@ export function ExchangeRateReminder() {
                 </div>
             </div>
 
-            {/* ---------- Escritorio: barra financiera uniforme 2026 (h-9 en todos los items) ---------- */}
+            {/* ---------- Escritorio: barra financiera uniforme (h-9 en todos los items) ---------- */}
             <div className="hidden h-16 px-6 py-2.5 lg:px-7 md:flex md:items-center md:justify-between gap-4">
                 <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-                    <div className={cn(
-                        "inline-flex h-9 items-center gap-1.5 pl-1.5 pr-2 xl:pr-3 rounded-xl border text-xs font-semibold shadow-xs transition-colors shrink-0",
-                        isOnline 
-                            ? "border-slate-200/90 bg-gradient-to-r from-slate-50/90 via-white to-white text-slate-700" 
-                            : "border-rose-200 bg-rose-50 text-rose-700"
-                    )}>
-                        <span className={cn(
-                            "flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border",
-                            isOnline
-                                ? "border-emerald-200/80 bg-emerald-50 text-emerald-600"
-                                : "border-rose-200 bg-rose-100 text-rose-600"
-                        )}>
-                            {isOnline ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
-                        </span>
-                        <span className="tracking-tight hidden xl:inline">
-                            {isOnline ? "En Línea" : "Sin Internet"}
-                        </span>
-                    </div>
+                    {!isOnline && (
+                        <div className="inline-flex h-9 items-center gap-1.5 pl-1.5 pr-3 rounded-xl border border-rose-200 bg-rose-50 text-xs font-semibold text-rose-700 shadow-2xs shrink-0">
+                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-rose-200 bg-rose-100 text-rose-600">
+                                <WifiOff className="h-3.5 w-3.5" />
+                            </span>
+                            <span className="tracking-tight">Sin Internet</span>
+                        </div>
+                    )}
 
-                    {/* Widget BCV Oficial (h-9 con badge de icono esmeralda) */}
-                    <div className="inline-flex h-9 items-center gap-1.5 sm:gap-2 rounded-xl border border-emerald-200/90 bg-gradient-to-r from-emerald-50/90 via-white to-white pl-1.5 pr-1.5 shadow-xs transition-colors hover:border-emerald-300 shrink-0">
-                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-2xs">
-                            <Landmark className="h-3.5 w-3.5" />
+                    {/* Widget BCV Oficial (limpio y sobrio) */}
+                    <div className="inline-flex h-9 items-center gap-1.5 sm:gap-2 rounded-xl border border-slate-200/90 bg-white pl-1.5 pr-1.5 shadow-2xs transition-colors hover:border-slate-300 shrink-0">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+                            <Landmark className="h-3.5 w-3.5" strokeWidth={1.8} />
                         </span>
                         <span className="text-[11px] font-semibold tracking-tight text-emerald-700">
                             BCV
@@ -473,34 +474,34 @@ export function ExchangeRateReminder() {
                             <span className="text-[13px] font-bold tabular-nums text-slate-900">
                                 {bcvRate.toFixed(2)}
                             </span>
-                            <span className="text-[11px] font-medium text-emerald-700/80">Bs</span>
+                            <span className="text-[11px] font-medium text-slate-500">Bs</span>
                         </div>
-                        <div className="h-4 w-px bg-emerald-200/70" />
+                        <div className="h-4 w-px bg-slate-200/80" />
                         <Button 
                             variant="ghost" 
                             size="icon" 
                             onClick={handleReloadRate}
                             disabled={isUpdating}
-                            className="h-6 w-6 rounded-lg text-emerald-700 hover:bg-emerald-100/80 hover:text-emerald-800 transition-colors"
+                            className="h-6 w-6 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors"
                             title="Actualizar tasa oficial BCV"
                         >
                             <RefreshCw className={cn("h-3 w-3", isUpdating && "animate-spin")} />
                         </Button>
                     </div>
 
-                    {/* Widget Tasa de reposición (solo icono y monto) */}
+                    {/* Widget Tasa de reposición (solo icono y monto, sobrio) */}
                     <div
-                        className="inline-flex h-9 items-center gap-2 rounded-xl border border-blue-200/90 bg-gradient-to-r from-blue-50/90 via-white to-white pl-1.5 pr-2.5 shadow-xs transition-colors hover:border-blue-300 shrink-0"
+                        className="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200/90 bg-white pl-1.5 pr-2.5 shadow-2xs transition-colors hover:border-slate-300 shrink-0"
                         title="Tasa de reposición"
                     >
-                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-2xs">
-                            <TrendingUp className="h-3.5 w-3.5" />
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+                            <TrendingUp className="h-3.5 w-3.5" strokeWidth={1.8} />
                         </span>
                         <div className="flex items-baseline gap-1">
                             <span className="text-[13px] font-bold tabular-nums text-slate-900">
                                 {parallelRate.toFixed(2)}
                             </span>
-                            <span className="text-[11px] font-medium text-blue-700/80">Bs</span>
+                            <span className="text-[11px] font-medium text-slate-500">Bs</span>
                         </div>
                     </div>
                 </div>
@@ -537,6 +538,11 @@ export function ExchangeRateReminder() {
                         email={profile?.email || user?.email}
                         operatorName={activeOperator?.name}
                         operatorIsOwner={activeOperator?.isOwner}
+                        operatorRoleLabel={
+                            activeOperator && !activeOperator.isOwner
+                                ? CASHIER_ROLE_PRESETS[activeOperator.role]?.label
+                                : undefined
+                        }
                         showCashierSwitch={cashierMode}
                         isSupervisorMode={isSupervisorMode}
                         supervisorHolder={supervisorRegisterHolder}

@@ -22,7 +22,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { useState, useMemo, useEffect, useCallback } from "react";
-import { Coins, PlusCircle, HandCoins, DollarSign, Trash2, Search, X, Plus, Minus, ShoppingCart, List, Clock, AlertTriangle, UserCheck, Calendar as CalendarIcon, Smartphone, CreditCard, Landmark, Banknote, ChevronDown, Loader2, Check, AlertCircle, ArrowRight, Receipt, Layers } from "lucide-react";
+import { Coins, PlusCircle, HandCoins, DollarSign, Trash2, Search, X, Plus, Minus, ShoppingCart, List, Clock, AlertTriangle, UserCheck, Calendar as CalendarIcon, Smartphone, CreditCard, Landmark, Banknote, ChevronDown, Loader2, Check, AlertCircle, ArrowRight, Receipt, Layers, MoreVertical } from "lucide-react";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { format, parseISO, differenceInDays, isBefore, isToday, startOfDay } from "date-fns";
 import { es } from "date-fns/locale";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -242,9 +249,9 @@ function FiadosContent() {
                 {/* Resumen compacto + filtros KPI + botón principal en una sola fila */}
                 <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
                     <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
-                        <div className="flex items-center justify-between gap-3 rounded-xl border border-blue-200/80 bg-gradient-to-r from-blue-50/60 via-white to-emerald-50/40 px-3 py-2 shadow-sm sm:min-w-[220px]">
+                        <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-white px-3 py-2 shadow-2xs sm:min-w-[220px]">
                             <div className="flex min-w-0 items-center gap-2">
-                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white border border-blue-200/70 text-blue-600 shadow-sm">
+                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
                                     <Coins className="h-3.5 w-3.5" />
                                 </span>
                                 <div className="min-w-0 leading-tight">
@@ -354,7 +361,7 @@ function FiadosContent() {
                         <AddFiadoDialog onAdded={handleFiadoAdded} isOpen={isAddOpen} setIsOpen={setIsAddOpen} existingFiados={fiados || []}>
                             <Button
                                 size="sm"
-                                className="h-10 w-full gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 px-4 text-xs font-semibold text-white shadow-sm shadow-emerald-500/25 transition-all hover:from-emerald-500 hover:to-teal-400 sm:h-9 sm:w-auto"
+                                className="h-10 w-full gap-1.5 rounded-xl bg-blue-600 px-4 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-blue-700 sm:h-9 sm:w-auto"
                             >
                                 <Plus className="h-4 w-4" />
                                 <span>Nuevo Fiado</span>
@@ -490,20 +497,11 @@ function FiadosContent() {
                                                     </div>
                                                 </PopoverContent>
                                             </Popover>
-                                            <div className="flex items-center gap-1.5">
-                                                {fiado.status === 'Pendiente' && (
-                                                    <>
-                                                        <SetDeadlineDialog fiado={fiado} onUpdated={handleFiadoUpdated} />
-                                                        <AddItemsToFiadoDialog fiado={fiado} onUpdated={handleFiadoUpdated} />
-                                                        <CobrarFiadoDialog fiado={fiado} onUpdated={handleFiadoUpdated} />
-                                                    </>
-                                                )}
-                                                <AdminAuthDialog actionType="deleteFiados" onAuthorized={() => handleDeleteFiado(fiado.id!)}>
-                                                    <Button size="sm" variant="ghost" className="h-8 w-8 p-0 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600" aria-label="Eliminar fiado">
-                                                        <Trash2 className="h-3.5 w-3.5" />
-                                                    </Button>
-                                                </AdminAuthDialog>
-                                            </div>
+                                            <FiadoRowActions
+                                                fiado={fiado}
+                                                onUpdated={handleFiadoUpdated}
+                                                onDelete={() => handleDeleteFiado(fiado.id!)}
+                                            />
                                         </div>
                                     </SmoothCollapse>
                                 </div>
@@ -620,20 +618,11 @@ function FiadosContent() {
                                                 </div>
                                             </TableCell>
                                             <TableCell className="text-right">
-                                                <div className="flex justify-end items-center gap-1">
-                                                    {fiado.status === 'Pendiente' && (
-                                                        <>
-                                                            <SetDeadlineDialog fiado={fiado} onUpdated={handleFiadoUpdated} />
-                                                            <AddItemsToFiadoDialog fiado={fiado} onUpdated={handleFiadoUpdated} />
-                                                            <CobrarFiadoDialog fiado={fiado} onUpdated={handleFiadoUpdated} />
-                                                        </>
-                                                    )}
-                                                    <AdminAuthDialog actionType="deleteFiados" onAuthorized={() => handleDeleteFiado(fiado.id!)}>
-                                                        <Button size="sm" variant="ghost" className="h-8 w-8 p-0 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600">
-                                                            <Trash2 className="w-3.5 h-3.5" />
-                                                        </Button>
-                                                    </AdminAuthDialog>
-                                                </div>
+                                                <FiadoRowActions
+                                                    fiado={fiado}
+                                                    onUpdated={handleFiadoUpdated}
+                                                    onDelete={() => handleDeleteFiado(fiado.id!)}
+                                                />
                                             </TableCell>
                                         </TableRow>
                                     );
@@ -678,10 +667,108 @@ function FiadosContent() {
     );
 }
 
-function SetDeadlineDialog({ fiado, onUpdated }: { fiado: Fiado, onUpdated: (f: Fiado) => void }) {
+function FiadoRowActions({
+    fiado,
+    onUpdated,
+    onDelete,
+}: {
+    fiado: Fiado;
+    onUpdated: (f: Fiado) => void;
+    onDelete: () => void;
+}) {
+    const [deadlineOpen, setDeadlineOpen] = useState(false);
+    const [addItemsOpen, setAddItemsOpen] = useState(false);
+    const [cobrarOpen, setCobrarOpen] = useState(false);
+    const isPending = fiado.status === 'Pendiente';
+
+    return (
+        <>
+            <div className="flex items-center justify-end gap-1.5">
+                {isPending && (
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setCobrarOpen(true)}
+                        className="h-8 rounded-lg border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800"
+                    >
+                        Cobrar
+                    </Button>
+                )}
+
+                <DropdownMenu modal={false}>
+                    <DropdownMenuTrigger asChild>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            aria-label="Más acciones del crédito"
+                            title="Más acciones"
+                            className="h-8 w-8 rounded-lg p-0 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                        >
+                            <MoreVertical className="h-4 w-4" />
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-48 rounded-xl border-slate-200 bg-white p-1 shadow-xl">
+                        {isPending && (
+                            <>
+                                <DropdownMenuItem
+                                    onSelect={() => setAddItemsOpen(true)}
+                                    className="cursor-pointer rounded-lg px-2.5 py-2 text-xs font-normal text-slate-700"
+                                >
+                                    <ShoppingCart className="mr-2 h-3.5 w-3.5 text-slate-500" />
+                                    <span>Añadir artículos</span>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    onSelect={() => setDeadlineOpen(true)}
+                                    className="cursor-pointer rounded-lg px-2.5 py-2 text-xs font-normal text-slate-700"
+                                >
+                                    <Clock className={cn("mr-2 h-3.5 w-3.5", fiado.dueDate ? "text-amber-600" : "text-slate-500")} />
+                                    <span>{fiado.dueDate ? "Cambiar vencimiento" : "Fecha límite"}</span>
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator className="my-1 bg-slate-100" />
+                            </>
+                        )}
+                        <AdminAuthDialog actionType="deleteFiados" onAuthorized={onDelete}>
+                            <DropdownMenuItem
+                                onSelect={(e) => { e.preventDefault(); }}
+                                className="cursor-pointer rounded-lg px-2.5 py-2 text-xs font-normal text-rose-600 focus:bg-rose-50 focus:text-rose-700"
+                            >
+                                <Trash2 className="mr-2 h-3.5 w-3.5" />
+                                <span>Eliminar</span>
+                            </DropdownMenuItem>
+                        </AdminAuthDialog>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </div>
+
+            {isPending && (
+                <>
+                    <SetDeadlineDialog fiado={fiado} onUpdated={onUpdated} open={deadlineOpen} onOpenChange={setDeadlineOpen} />
+                    <AddItemsToFiadoDialog fiado={fiado} onUpdated={onUpdated} open={addItemsOpen} onOpenChange={setAddItemsOpen} />
+                    <CobrarFiadoDialog fiado={fiado} onUpdated={onUpdated} open={cobrarOpen} onOpenChange={setCobrarOpen} />
+                </>
+            )}
+        </>
+    );
+}
+
+function SetDeadlineDialog({
+    fiado,
+    onUpdated,
+    open: controlledOpen,
+    onOpenChange: controlledOnOpenChange,
+}: {
+    fiado: Fiado;
+    onUpdated: (f: Fiado) => void;
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+}) {
     const { firestore, user } = useFirebase();
     const { toast } = useToast();
-    const [open, setOpen] = useState(false);
+    const [internalOpen, setInternalOpen] = useState(false);
+    const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+    const setOpen = controlledOnOpenChange ?? setInternalOpen;
     const [date, setDate] = useState(fiado.dueDate || "");
 
     const handleSave = () => {
@@ -698,27 +785,22 @@ function SetDeadlineDialog({ fiado, onUpdated }: { fiado: Fiado, onUpdated: (f: 
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-                <Button size="sm" variant="outline" className={cn("h-8 w-8 p-0 rounded-lg border-slate-200 bg-white hover:bg-slate-50", fiado.dueDate ? "text-amber-600 border-amber-200 bg-amber-50/50 hover:bg-amber-50" : "text-slate-500")} title="Establecer alerta de pago">
-                    <Clock className="h-3.5 w-3.5" />
-                </Button>
-            </DialogTrigger>
+            {controlledOpen === undefined && (
+                <DialogTrigger asChild>
+                    <Button size="sm" variant="outline" className={cn("h-8 w-8 p-0 rounded-lg border-slate-200 bg-white hover:bg-slate-50", fiado.dueDate ? "text-amber-600 border-amber-200 bg-amber-50/50 hover:bg-amber-50" : "text-slate-500")} title="Establecer alerta de pago">
+                        <Clock className="h-3.5 w-3.5" />
+                    </Button>
+                </DialogTrigger>
+            )}
             <DialogContent className="w-[calc(100%-1.5rem)] max-w-[390px] p-0 sm:p-0 gap-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
                 <div className="px-4 py-4 sm:px-5 border-b border-slate-100 bg-white">
-                    <DialogHeader className="space-y-0 pr-12 text-left">
-                        <div className="flex h-11 items-center gap-2.5 sm:h-auto">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 border border-amber-200 text-amber-600">
-                                <Clock className="h-4 w-4" />
-                            </span>
-                            <div className="min-w-0 text-left">
-                                <DialogTitle className="truncate text-sm font-semibold leading-none text-slate-900 sm:text-base sm:leading-tight">
-                                    Fecha límite de pago
-                                </DialogTitle>
-                                <DialogDescription className="sr-only sm:not-sr-only sm:mt-0.5 sm:block text-[11px] font-normal text-slate-500">
-                                    Te alertaremos visualmente al llegar la fecha.
-                                </DialogDescription>
-                            </div>
-                        </div>
+                    <DialogHeader className="space-y-0.5 pr-10 text-left">
+                        <DialogTitle className="truncate text-sm font-semibold text-slate-900 sm:text-base">
+                            Fecha límite de pago
+                        </DialogTitle>
+                        <DialogDescription className="text-[11px] font-normal text-slate-500">
+                            Te alertaremos visualmente al llegar la fecha.
+                        </DialogDescription>
                     </DialogHeader>
                 </div>
                 <div className="px-4 py-4 sm:px-5 space-y-2 bg-white">
@@ -737,7 +819,7 @@ function SetDeadlineDialog({ fiado, onUpdated }: { fiado: Fiado, onUpdated: (f: 
                     <Button variant="outline" onClick={() => setOpen(false)} className="h-10 sm:h-9 flex-1 sm:flex-none rounded-xl sm:rounded-lg border-slate-200 bg-white px-4 text-xs font-medium text-slate-600 hover:bg-slate-50">
                         Cancelar
                     </Button>
-                    <Button onClick={handleSave} className="h-10 sm:h-9 flex-1 sm:flex-none rounded-xl sm:rounded-lg bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 px-4 text-xs font-medium text-white shadow-sm hover:from-blue-500 hover:to-indigo-500">
+                    <Button onClick={handleSave} className="h-10 sm:h-9 flex-1 sm:flex-none rounded-xl sm:rounded-lg bg-blue-600 px-4 text-xs font-medium text-white shadow-2xs hover:bg-blue-700">
                         Guardar alerta
                     </Button>
                 </DialogFooter>
@@ -925,21 +1007,14 @@ function AddFiadoDialog({ children, onAdded, isOpen, setIsOpen, existingFiados }
             <DialogTrigger asChild>{children}</DialogTrigger>
             <DialogContent className="w-[calc(100%-1.5rem)] sm:max-w-[500px] max-h-[90dvh] flex flex-col gap-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 sm:p-0 shadow-2xl">
                 <div className="shrink-0 border-b border-slate-100 bg-white px-4 py-4 sm:px-5">
-                    <DialogHeader className="space-y-0 pr-12 text-left">
-                        <div className="flex h-11 items-center gap-2.5 sm:h-auto">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 via-blue-500 to-indigo-600 text-white shadow-sm">
-                                <HandCoins className="h-4 w-4" />
-                            </span>
-                            <div className="min-w-0 text-left">
-                                <DialogTitle className="truncate text-sm font-semibold leading-none tracking-tight text-slate-900 sm:text-base sm:leading-tight">
-                                    <span className="sm:hidden">Nuevo fiado</span>
-                                    <span className="hidden sm:inline">Registrar Nuevo Crédito</span>
-                                </DialogTitle>
-                                <DialogDescription className="sr-only sm:not-sr-only sm:mt-0.5 sm:block text-[11px] font-normal text-slate-500">
-                                    Los productos seleccionados se restarán del inventario inmediatamente.
-                                </DialogDescription>
-                            </div>
-                        </div>
+                    <DialogHeader className="space-y-0.5 pr-10 text-left">
+                        <DialogTitle className="truncate text-sm font-semibold tracking-tight text-slate-900 sm:text-base">
+                            <span className="sm:hidden">Nuevo fiado</span>
+                            <span className="hidden sm:inline">Registrar nuevo crédito</span>
+                        </DialogTitle>
+                        <DialogDescription className="text-[11px] font-normal text-slate-500">
+                            Los productos seleccionados se restarán del inventario inmediatamente.
+                        </DialogDescription>
                     </DialogHeader>
                 </div>
 
@@ -1084,7 +1159,7 @@ function AddFiadoDialog({ children, onAdded, isOpen, setIsOpen, existingFiados }
                         </Button>
                         <Button
                             type="submit"
-                            className="h-10 flex-1 rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 px-5 text-xs font-medium text-white shadow-sm shadow-blue-500/20 hover:from-blue-500 hover:to-indigo-500 sm:h-9 sm:flex-none sm:rounded-lg"
+                            className="h-10 flex-1 rounded-xl bg-blue-600 px-5 text-xs font-medium text-white shadow-2xs transition-colors hover:bg-blue-700 sm:h-9 sm:flex-none sm:rounded-lg"
                             disabled={loading || selectedItems.length === 0}
                         >
                             {loading ? "Procesando..." : "Crear fiado"}
@@ -1096,13 +1171,25 @@ function AddFiadoDialog({ children, onAdded, isOpen, setIsOpen, existingFiados }
     );
 }
 
-function AddItemsToFiadoDialog({ fiado, onUpdated }: { fiado: Fiado, onUpdated: (f: Fiado) => void }) {
+function AddItemsToFiadoDialog({
+    fiado,
+    onUpdated,
+    open: controlledOpen,
+    onOpenChange: controlledOnOpenChange,
+}: {
+    fiado: Fiado;
+    onUpdated: (f: Fiado) => void;
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+}) {
     const { firestore, user } = useFirebase();
     const { profile } = useDashboardStore();
     const { toast } = useToast();
     const { getFinalPrice } = useCurrency();
     const [loading, setLoading] = useState(false);
-    const [open, setOpen] = useState(false);
+    const [internalOpen, setInternalOpen] = useState(false);
+    const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+    const setOpen = controlledOnOpenChange ?? setInternalOpen;
     const [selectedItems, setSelectedItems] = useState<FiadoItem[]>([]);
     const usePaged = useFeatureFlag(profile, 'pagedData');
 
@@ -1209,27 +1296,22 @@ function AddItemsToFiadoDialog({ fiado, onUpdated }: { fiado: Fiado, onUpdated: 
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-                <Button size="sm" variant="outline" className="h-8 w-8 p-0 rounded-lg border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-blue-600" title="Añadir más productos a esta cuenta">
-                    <ShoppingCart className="h-3.5 w-3.5" />
-                </Button>
-            </DialogTrigger>
+            {controlledOpen === undefined && (
+                <DialogTrigger asChild>
+                    <Button size="sm" variant="outline" className="h-8 w-8 p-0 rounded-lg border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-blue-600" title="Añadir más productos a esta cuenta">
+                        <ShoppingCart className="h-3.5 w-3.5" />
+                    </Button>
+                </DialogTrigger>
+            )}
             <DialogContent className="w-[calc(100%-1.5rem)] sm:max-w-[460px] max-h-[90dvh] flex flex-col gap-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 sm:p-0 shadow-2xl">
                 <div className="shrink-0 border-b border-slate-100 bg-white px-4 py-4 sm:px-5">
-                    <DialogHeader className="space-y-0 pr-12 text-left">
-                        <div className="flex h-11 items-center gap-2.5 sm:h-auto">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 via-blue-500 to-indigo-600 text-white shadow-sm">
-                                <ShoppingCart className="h-4 w-4" />
-                            </span>
-                            <div className="min-w-0 text-left">
-                                <DialogTitle className="truncate text-sm font-semibold leading-none tracking-tight text-slate-900 sm:text-base sm:leading-tight">
-                                    Añadir a {fiado.customerName}
-                                </DialogTitle>
-                                <DialogDescription className="sr-only sm:not-sr-only sm:mt-0.5 sm:block text-[11px] font-normal text-slate-500">
-                                    Se sumarán a la deuda actual y se descontarán del inventario.
-                                </DialogDescription>
-                            </div>
-                        </div>
+                    <DialogHeader className="space-y-0.5 pr-10 text-left">
+                        <DialogTitle className="truncate text-sm font-semibold tracking-tight text-slate-900 sm:text-base">
+                            Añadir a {fiado.customerName}
+                        </DialogTitle>
+                        <DialogDescription className="text-[11px] font-normal text-slate-500">
+                            Se sumarán a la deuda actual y se descontarán del inventario.
+                        </DialogDescription>
                     </DialogHeader>
                 </div>
 
@@ -1291,7 +1373,7 @@ function AddItemsToFiadoDialog({ fiado, onUpdated }: { fiado: Fiado, onUpdated: 
                     </Button>
                     <Button
                         onClick={handleUpdate}
-                        className="h-10 flex-1 rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 px-5 text-xs font-medium text-white shadow-sm hover:from-blue-500 hover:to-indigo-500 sm:h-9 sm:flex-none sm:rounded-lg"
+                        className="h-10 flex-1 rounded-xl bg-blue-600 px-5 text-xs font-medium text-white shadow-2xs transition-colors hover:bg-blue-700 sm:h-9 sm:flex-none sm:rounded-lg"
                         disabled={loading || selectedItems.length === 0}
                     >
                         {loading ? "Procesando..." : "Confirmar y añadir"}
@@ -1302,12 +1384,24 @@ function AddItemsToFiadoDialog({ fiado, onUpdated }: { fiado: Fiado, onUpdated: 
     );
 }
 
-function CobrarFiadoDialog({ fiado, onUpdated }: { fiado: Fiado, onUpdated: (f: Fiado) => void }) {
+function CobrarFiadoDialog({
+    fiado,
+    onUpdated,
+    open: controlledOpen,
+    onOpenChange: controlledOnOpenChange,
+}: {
+    fiado: Fiado;
+    onUpdated: (f: Fiado) => void;
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+}) {
     const { firestore, user } = useFirebase();
     const { addItemToCache, activeOperator, profile, registerName, isSupervisorMode, supervisorRegisterHolder } = useDashboardStore();
     const { toast } = useToast();
     const { format: formatCurrency, bcvRate, parallelRate, convert } = useCurrency();
-    const [open, setOpen] = useState(false);
+    const [internalOpen, setInternalOpen] = useState(false);
+    const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+    const setOpen = controlledOnOpenChange ?? setInternalOpen;
     const [loading, setLoading] = useState(false);
     const [payments, setPayments] = useState<(Payment & { id: number })[]>([]);
     const [changePayments, setChangePayments] = useState<(Payment & { id: number })[]>([]);
@@ -1503,40 +1597,35 @@ function CobrarFiadoDialog({ fiado, onUpdated }: { fiado: Fiado, onUpdated: (f: 
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-                <Button size="sm" variant="outline" className="h-8 rounded-lg border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800">
-                    Abonar
-                </Button>
-            </DialogTrigger>
+            {controlledOpen === undefined && (
+                <DialogTrigger asChild>
+                    <Button size="sm" variant="outline" className="h-8 rounded-lg border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800">
+                        Cobrar
+                    </Button>
+                </DialogTrigger>
+            )}
             <DialogContent className={cn(
                 "w-[calc(100%-1.5rem)] max-w-[440px] transition-all duration-300 overflow-hidden flex flex-col p-0 sm:p-0 gap-0 max-h-[88dvh] border border-slate-200 bg-white shadow-2xl rounded-2xl",
                 isGivingChange ? "sm:max-w-[720px]" : "sm:max-w-[500px]"
             )}>
                 <div className="flex flex-col max-h-[88dvh] overflow-hidden bg-white">
                     {/* Header */}
-                    <div className="px-4 py-3 sm:px-5 border-b border-slate-100 shrink-0 bg-white">
-                        <DialogHeader className="space-y-0 pr-12 text-left">
-                            <div className="flex h-11 items-center gap-2 sm:h-auto">
-                                <span className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 via-blue-500 to-indigo-600 text-white shadow-sm">
-                                    <HandCoins className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                                </span>
-                                <div className="min-w-0 text-left">
-                                    <DialogTitle className="truncate text-sm sm:text-[15px] font-semibold leading-none sm:leading-tight text-slate-900">
-                                        Abono · {fiado.customerName}
-                                    </DialogTitle>
-                                    <DialogDescription className="sr-only">
-                                        Registrar pago o abono parcial para la cuenta de {fiado.customerName}
-                                    </DialogDescription>
-                                </div>
-                            </div>
+                    <div className="px-4 py-3.5 sm:px-5 border-b border-slate-100 shrink-0 bg-white">
+                        <DialogHeader className="space-y-0 pr-10 text-left">
+                            <DialogTitle className="truncate text-sm sm:text-[15px] font-semibold text-slate-900">
+                                Abono · {fiado.customerName}
+                            </DialogTitle>
+                            <DialogDescription className="sr-only">
+                                Registrar pago o abono parcial para la cuenta de {fiado.customerName}
+                            </DialogDescription>
                         </DialogHeader>
                     </div>
 
                     {/* Contenido */}
                     <div className={cn("grid grid-cols-1 gap-3 px-4 py-3 sm:px-5 sm:py-3.5 flex-1 min-h-0 overflow-y-auto bg-white", isGivingChange && "md:grid-cols-2")}>
                         <div className="space-y-2.5">
-                            {/* Hero Card Luminoso: Deuda pendiente */}
-                            <div className="relative overflow-hidden p-3 sm:p-3.5 rounded-xl bg-gradient-to-br from-blue-50/60 via-white to-emerald-50/45 border border-blue-200/80 shadow-sm">
+                            {/* Resumen limpio: Deuda pendiente */}
+                            <div className="relative overflow-hidden p-3 sm:p-3.5 rounded-xl bg-slate-50/90 border border-slate-200/90">
                                 <div className="flex justify-between items-center mb-1">
                                     <span className="text-[11px] font-medium text-slate-500">Deuda pendiente</span>
                                     {isCovered ? (
@@ -1786,7 +1875,7 @@ function CobrarFiadoDialog({ fiado, onUpdated }: { fiado: Fiado, onUpdated: (f: 
                     <div className="px-4 py-3 sm:px-5 border-t border-slate-100 shrink-0 bg-white">
                         <Button
                             onClick={handleAbono}
-                            className="w-full h-10 text-xs sm:text-sm font-medium rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-sm shadow-blue-500/25 transition-all"
+                            className="w-full h-10 text-xs sm:text-sm font-semibold rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-2xs transition-colors"
                             disabled={!totals.canConfirm || loading}
                         >
                             {loading ? (

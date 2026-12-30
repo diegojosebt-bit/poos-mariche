@@ -33,10 +33,20 @@ const AnalysisDonutChart = dynamic(
         loading: () => <div className="h-[370px] w-full animate-pulse rounded-2xl border border-slate-200/70 bg-white" />,
     }
 );
+
+const AnalysisIncomeBreakdown = dynamic(
+    () => import("@/components/analysis/analysis-charts").then((m) => m.AnalysisIncomeBreakdown),
+    {
+        ssr: false,
+        loading: () => <div className="h-32 w-full animate-pulse rounded-2xl border border-slate-200/70 bg-white" />,
+    }
+);
 import { SecurityGate } from "@/components/security-gate";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDoc, useFirebase, useMemoFirebase } from "@/firebase";
+import { useDashboardStore } from "@/contexts/dashboard-context";
+import { canOperatorPerform, hasCashierSystemActive } from "@/lib/cashiers";
 import { useCurrency } from "@/hooks/use-currency";
 import { monthKey } from "@/lib/firestore/rollups";
 import { cn } from "@/lib/utils";
@@ -79,8 +89,11 @@ export default function AnalysisPage() {
 
 function AnalysisContent() {
     const { firestore, user } = useFirebase();
+    const { profile, activeOperator } = useDashboardStore();
     const { format: formatCurrency, getSymbol, bcvRate } = useCurrency();
     const [monthOffset, setMonthOffset] = useState(0);
+    const canViewCostsAndProfits =
+        !hasCashierSystemActive(profile) || canOperatorPerform(activeOperator, 'canViewCostsAndProfits');
 
     const monthDate = useMemo(() => addMonths(new Date(), monthOffset), [monthOffset]);
     const monthId = monthKey(monthDate);
@@ -96,6 +109,7 @@ function AnalysisContent() {
     const { data: stats, isLoading } = useDoc<MonthlyStats>(statsRef);
 
     const sales = Number(stats?.salesUSD || 0);
+    const cost = Number(stats?.costUSD || 0);
     const profit = Number(stats?.profitUSD || 0);
     const expenses = Number(stats?.expensesUSD || 0);
     const count = Number(stats?.salesCount || 0);
@@ -116,11 +130,11 @@ function AnalysisContent() {
             return {
                 day: dayNumber,
                 value: Number(entry?.salesUSD || 0),
-                profit: Number(entry?.profitUSD || 0),
+                profit: canViewCostsAndProfits ? Number(entry?.profitUSD || 0) : 0,
                 count: Number(entry?.count || 0),
             };
         });
-    }, [monthDate, stats]);
+    }, [monthDate, stats, canViewCostsAndProfits]);
 
     const activeDaysPct = useMemo(() => {
         const active = days.filter((d) => d.value > 0).length;
@@ -211,8 +225,8 @@ function AnalysisContent() {
                     </section>
                 ) : (
                     <>
-                        {/* 4 KPIs ejecutivos con ícono pastel cuadrado y tendencia porcentual */}
-                        <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+                        {/* KPIs ejecutivos con ícono pastel cuadrado y tendencia porcentual */}
+                        <div className={cn("grid grid-cols-2 gap-3.5", canViewCostsAndProfits ? "lg:grid-cols-4" : "lg:grid-cols-2")}>
                             {/* Ventas */}
                             <div className="rounded-2xl border border-slate-200/70 bg-white p-4 sm:p-5 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
                                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
@@ -233,50 +247,54 @@ function AnalysisContent() {
                                 </div>
                             </div>
 
-                            {/* Utilidad */}
-                            <div className="rounded-2xl border border-slate-200/70 bg-white p-4 sm:p-5 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
-                                <div
-                                    className={cn(
-                                        "flex h-10 w-10 items-center justify-center rounded-xl",
-                                        profit >= 0 ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600",
-                                    )}
-                                >
-                                    <TrendingUp className="h-4.5 w-4.5" strokeWidth={1.75} />
-                                </div>
-                                <p className="mt-3.5 text-xs font-medium text-slate-500">Utilidad bruta</p>
-                                <p className="mt-1 truncate text-xl font-bold tracking-tight tabular-nums text-slate-900 sm:text-2xl">
-                                    {symbol}{formatCurrency(profit)}
-                                </p>
-                                <div className="mt-2.5 flex items-center gap-1.5 text-[11px]">
-                                    <span
-                                        className={cn(
-                                            "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 font-semibold tabular-nums",
-                                            profit >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700",
-                                        )}
-                                    >
-                                        {profit >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-                                        {margin.toFixed(1)}%
-                                    </span>
-                                    <span className="truncate text-slate-400">margen bruto</span>
-                                </div>
-                            </div>
+                            {canViewCostsAndProfits && (
+                                <>
+                                    {/* Utilidad */}
+                                    <div className="rounded-2xl border border-slate-200/70 bg-white p-4 sm:p-5 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
+                                        <div
+                                            className={cn(
+                                                "flex h-10 w-10 items-center justify-center rounded-xl",
+                                                profit >= 0 ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600",
+                                            )}
+                                        >
+                                            <TrendingUp className="h-4.5 w-4.5" strokeWidth={1.75} />
+                                        </div>
+                                        <p className="mt-3.5 text-xs font-medium text-slate-500">Utilidad bruta</p>
+                                        <p className="mt-1 truncate text-xl font-bold tracking-tight tabular-nums text-slate-900 sm:text-2xl">
+                                            {symbol}{formatCurrency(profit)}
+                                        </p>
+                                        <div className="mt-2.5 flex items-center gap-1.5 text-[11px]">
+                                            <span
+                                                className={cn(
+                                                    "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 font-semibold tabular-nums",
+                                                    profit >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700",
+                                                )}
+                                            >
+                                                {profit >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+                                                {margin.toFixed(1)}%
+                                            </span>
+                                            <span className="truncate text-slate-400">margen bruto</span>
+                                        </div>
+                                    </div>
 
-                            {/* Gastos */}
-                            <div className="rounded-2xl border border-slate-200/70 bg-white p-4 sm:p-5 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
-                                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
-                                    <Receipt className="h-4.5 w-4.5" strokeWidth={1.75} />
-                                </div>
-                                <p className="mt-3.5 text-xs font-medium text-slate-500">Gastos del mes</p>
-                                <p className="mt-1 truncate text-xl font-bold tracking-tight tabular-nums text-slate-900 sm:text-2xl">
-                                    {symbol}{formatCurrency(expenses)}
-                                </p>
-                                <div className="mt-2.5 flex items-center gap-1.5 text-[11px]">
-                                    <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-700 tabular-nums">
-                                        {expenseRatio.toFixed(1)}%
-                                    </span>
-                                    <span className="truncate text-slate-400">sobre ventas</span>
-                                </div>
-                            </div>
+                                    {/* Gastos */}
+                                    <div className="rounded-2xl border border-slate-200/70 bg-white p-4 sm:p-5 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
+                                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+                                            <Receipt className="h-4.5 w-4.5" strokeWidth={1.75} />
+                                        </div>
+                                        <p className="mt-3.5 text-xs font-medium text-slate-500">Gastos del mes</p>
+                                        <p className="mt-1 truncate text-xl font-bold tracking-tight tabular-nums text-slate-900 sm:text-2xl">
+                                            {symbol}{formatCurrency(expenses)}
+                                        </p>
+                                        <div className="mt-2.5 flex items-center gap-1.5 text-[11px]">
+                                            <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-700 tabular-nums">
+                                                {expenseRatio.toFixed(1)}%
+                                            </span>
+                                            <span className="truncate text-slate-400">sobre ventas</span>
+                                        </div>
+                                    </div>
+                                </>
+                            )}
 
                             {/* Ticket promedio / Balance */}
                             <div className="rounded-2xl border border-slate-200/70 bg-white p-4 sm:p-5 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
@@ -287,72 +305,89 @@ function AnalysisContent() {
                                 <p className="mt-1 truncate text-xl font-bold tracking-tight tabular-nums text-slate-900 sm:text-2xl">
                                     {symbol}{formatCurrency(ticket)}
                                 </p>
-                                <div className="mt-2.5 flex items-center gap-1.5 text-[11px]">
-                                    <span
-                                        className={cn(
-                                            "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 font-semibold tabular-nums",
-                                            netResult >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700",
-                                        )}
-                                    >
-                                        {netResult >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-                                        {netMargin.toFixed(1)}%
-                                    </span>
-                                    <span className="truncate text-slate-400">neto</span>
-                                </div>
+                                {canViewCostsAndProfits && (
+                                    <div className="mt-2.5 flex items-center gap-1.5 text-[11px]">
+                                        <span
+                                            className={cn(
+                                                "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 font-semibold tabular-nums",
+                                                netResult >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700",
+                                            )}
+                                        >
+                                            {netResult >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+                                            {netMargin.toFixed(1)}%
+                                        </span>
+                                        <span className="truncate text-slate-400">neto</span>
+                                    </div>
+                                )}
                             </div>
                         </div>
 
                         {/* Bento de Gráficas Reales (Recharts, 0 lecturas extras) */}
                         <div className="grid gap-5 lg:grid-cols-12 lg:items-start">
-                            <div className="lg:col-span-7 xl:col-span-8">
+                            <div className="space-y-4 lg:col-span-7 xl:col-span-8">
                                 <AnalysisBarChart
                                     days={days}
                                     monthLabel={monthLabel}
+                                    year={monthDate.getFullYear()}
+                                    monthIndex={monthDate.getMonth()}
                                     symbol={symbol}
                                     format={formatCurrency}
                                 />
+
+                                {canViewCostsAndProfits && (
+                                    <AnalysisIncomeBreakdown
+                                        sales={sales}
+                                        cost={cost}
+                                        profit={profit}
+                                        expenses={expenses}
+                                        symbol={symbol}
+                                        format={formatCurrency}
+                                    />
+                                )}
                             </div>
 
                             <div className="space-y-4 lg:col-span-5 xl:col-span-4">
                                 <AnalysisDonutChart
                                     byMethod={stats?.byMethod}
                                     sales={sales}
-                                    profit={profit}
-                                    expenses={expenses}
+                                    profit={canViewCostsAndProfits ? profit : 0}
+                                    expenses={canViewCostsAndProfits ? expenses : 0}
                                     bcvRate={bcvRate}
                                     symbol={symbol}
                                     format={formatCurrency}
                                 />
 
-                                {/* Balance neto compacto */}
-                                <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
-                                    <div className="flex items-center gap-2.5">
-                                        <div
+                                {canViewCostsAndProfits && (
+                                    /* Balance neto compacto */
+                                    <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
+                                        <div className="flex items-center gap-2.5">
+                                            <div
+                                                className={cn(
+                                                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
+                                                    netResult >= 0 ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600",
+                                                )}
+                                            >
+                                                <Scale className="h-4 w-4" strokeWidth={1.75} />
+                                            </div>
+                                            <div>
+                                                <p className="text-xs font-semibold text-slate-900">Balance neto</p>
+                                                <p className="text-[11px] text-slate-500">Utilidad menos gastos</p>
+                                            </div>
+                                        </div>
+                                        <span
                                             className={cn(
-                                                "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
-                                                netResult >= 0 ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600",
+                                                "rounded-full px-2.5 py-1 text-sm font-bold tabular-nums",
+                                                netResult >= 0
+                                                    ? "bg-emerald-50 text-emerald-700"
+                                                    : "bg-rose-50 text-rose-700",
                                             )}
                                         >
-                                            <Scale className="h-4 w-4" strokeWidth={1.75} />
-                                        </div>
-                                        <div>
-                                            <p className="text-xs font-semibold text-slate-900">Balance neto</p>
-                                            <p className="text-[11px] text-slate-500">Utilidad menos gastos</p>
-                                        </div>
+                                            {netResult >= 0 ? "+" : ""}
+                                            {symbol}
+                                            {formatCurrency(netResult)}
+                                        </span>
                                     </div>
-                                    <span
-                                        className={cn(
-                                            "rounded-full px-2.5 py-1 text-sm font-bold tabular-nums",
-                                            netResult >= 0
-                                                ? "bg-emerald-50 text-emerald-700"
-                                                : "bg-rose-50 text-rose-700",
-                                        )}
-                                    >
-                                        {netResult >= 0 ? "+" : ""}
-                                        {symbol}
-                                        {formatCurrency(netResult)}
-                                    </span>
-                                </div>
+                                )}
                             </div>
                         </div>
                     </>

@@ -209,7 +209,7 @@ export function ReplenishStockDialog({ product, isOpen, onOpenChange }: Replenis
 
         <DialogFooter>
           <Button 
-            className="w-full h-11 rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 text-sm font-semibold text-white shadow-sm hover:from-blue-500 hover:to-indigo-500" 
+            className="w-full h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-sm font-semibold text-white shadow-2xs transition-colors" 
             onClick={handleReplenish} 
             disabled={loading || !quantity || parseFloat(quantity) <= 0}
           >

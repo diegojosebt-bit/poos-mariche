@@ -110,7 +110,7 @@ export function ReportsView({
         return reconciliations.filter((r) => matchesCashier(r.cashierId, effectiveFilter));
     }, [reconciliations, effectiveFilter]);
 
-    // Cierre de caja: cada usuario cierra SU propia gaveta (o el gerente cierra la del cajero filtrado)
+    // Cierre de caja: cada operador cierra SU propia gaveta; solo el Dueño (`isOwner`) puede cerrar la gaveta de otro cajero filtrado.
     const closingTarget = useMemo(() => {
         if (!cashierMode) {
             return {
@@ -118,14 +118,15 @@ export function ReportsView({
                 name: profile?.accountName?.trim() || 'Dueño',
             };
         }
-        if (effectiveFilter !== 'all') {
+        const isOwnerOperator = Boolean(!activeOperator || activeOperator.isOwner);
+        if (isOwnerOperator && effectiveFilter !== 'all') {
             const found = cashierOptions.find((o) => o.id === effectiveFilter);
             return {
                 id: effectiveFilter,
                 name: found?.label || activeOperator?.name || 'Operador',
             };
         }
-        // Si el gerente está en vista "Todos", el cierre por defecto cuadra su propia gaveta
+        // Si es un cajero/encargado (o el dueño está en vista "Todos"), el cierre cuadra su propia gaveta
         return {
             id: activeOperator?.id || OWNER_OPERATOR_ID,
             name: activeOperator?.name || profile?.accountName?.trim() || 'Dueño',
@@ -162,21 +163,21 @@ export function ReportsView({
                     <TabsList className="grid w-full sm:w-auto sm:inline-grid grid-cols-3 rounded-xl border border-slate-200/90 bg-white p-1 h-auto shadow-2xs">
                         <TabsTrigger
                             value="summary"
-                            className="rounded-lg py-1.5 px-3 sm:px-4 text-xs font-medium text-slate-600 transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-sm flex items-center justify-center gap-1.5"
+                            className="rounded-lg py-1.5 px-3 sm:px-4 text-xs font-medium text-slate-600 transition-all data-[state=active]:bg-blue-600 data-[state=active]:text-white data-[state=active]:shadow-2xs flex items-center justify-center gap-1.5"
                         >
                             <PieChart className="w-3.5 h-3.5 shrink-0" />
                             <span>Resumen</span>
                         </TabsTrigger>
                         <TabsTrigger
                             value="history"
-                            className="rounded-lg py-1.5 px-3 sm:px-4 text-xs font-medium text-slate-600 transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-sm flex items-center justify-center gap-1.5"
+                            className="rounded-lg py-1.5 px-3 sm:px-4 text-xs font-medium text-slate-600 transition-all data-[state=active]:bg-blue-600 data-[state=active]:text-white data-[state=active]:shadow-2xs flex items-center justify-center gap-1.5"
                         >
                             <History className="w-3.5 h-3.5 shrink-0" />
                             <span>Cierres</span>
                         </TabsTrigger>
                         <TabsTrigger
                             value="transactions"
-                            className="rounded-lg py-1.5 px-3 sm:px-4 text-xs font-medium text-slate-600 transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-sm flex items-center justify-center gap-1.5"
+                            className="rounded-lg py-1.5 px-3 sm:px-4 text-xs font-medium text-slate-600 transition-all data-[state=active]:bg-blue-600 data-[state=active]:text-white data-[state=active]:shadow-2xs flex items-center justify-center gap-1.5"
                         >
                             <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
                             <span>Transacciones</span>
@@ -254,6 +255,7 @@ export function ReportsView({
                                     products={products || []}
                                     repairJobs={repairJobs || []}
                                     fiados={fiados || []}
+                                    canViewCostsAndProfits={canViewCostsAndProfits}
                                 />
                             )}
                         </div>
@@ -288,7 +290,12 @@ export function ReportsView({
             </TabsContent>
 
             <TabsContent value="history" className="mt-0">
-                <ReconciliationHistory reconciliations={visibleReconciliations} isLoading={reconciliationsLoading} />
+                <ReconciliationHistory
+                    reconciliations={visibleReconciliations}
+                    isLoading={reconciliationsLoading}
+                    baseLoadedCount={reconciliations?.length ?? 0}
+                    effectiveCashierFilter={effectiveFilter}
+                />
             </TabsContent>
 
             <TabsContent value="transactions" className="mt-0">

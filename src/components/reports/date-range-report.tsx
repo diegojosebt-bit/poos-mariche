@@ -597,11 +597,12 @@ export function DateRangeReport({
                 </div>
             </div>
 
-            {/* 2 Gráficas reales lado a lado (Barras + Dona por método) */}
+            {/* 2 Gráficas reales lado a lado (Barras/Top productos + Dona por método) */}
             <ReportCharts
                 series={chartSeries}
                 isSingleDay={isSingleDay}
                 methods={methodSlices}
+                topItems={stats.itemsBreakdown}
                 usdNet={stats.usdNet}
                 totalBsNet={totalBsNet}
                 totalSales={stats.totalSales}

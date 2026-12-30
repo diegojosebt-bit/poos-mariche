@@ -215,7 +215,7 @@ function RegisterLimitScreen({
                             <Button
                                 type="button"
                                 onClick={onSwitchOperator}
-                                className="h-9 w-full rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-xs font-semibold text-white shadow-sm hover:opacity-95"
+                                className="h-9 w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-semibold text-white shadow-2xs transition-colors"
                             >
                                 <Users className="mr-2 h-4 w-4" />
                                 Cambiar a Dueño / Cajero

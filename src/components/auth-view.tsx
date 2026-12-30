@@ -497,7 +497,7 @@ export function AuthView() {
                 onClick={() => { void triggerInstall(); }}
                 aria-label="Instalar aplicación"
                 title="Instalar Cobranza Online"
-                className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 px-2.5 sm:px-3 text-xs font-semibold text-white shadow-sm transition-opacity hover:opacity-95 cursor-pointer"
+                className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 px-2.5 sm:px-3 text-xs font-semibold text-white shadow-2xs transition-colors cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5 shrink-0" />
                 <span>Instalar</span>
@@ -1100,7 +1100,7 @@ export function AuthView() {
                   <div className="pt-2">
                     <Button
                       type="submit"
-                      className="w-full h-10 rounded-lg text-sm font-medium bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-lg shadow-emerald-600/30 transition-all duration-150 active:scale-[0.98] focus-visible:ring-2 disabled:opacity-50 disabled:pointer-events-none disabled:active:scale-100 flex items-center justify-center gap-2"
+                      className="w-full h-10 rounded-lg text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all duration-150 active:scale-[0.98] focus-visible:ring-2 disabled:opacity-50 disabled:pointer-events-none disabled:active:scale-100 flex items-center justify-center gap-2"
                       disabled={isLoading || lockoutTimer > 0 || (!isLogin && (!legalTermsAccepted || !legalPrivacyAccepted))}
                     >
                       {isLoading ? (
@@ -1297,7 +1297,7 @@ export function AuthView() {
                 <Button
                   type="submit"
                   disabled={isSendingReset || resetCooldown > 0 || !resetEmail.trim()}
-                  className="h-9 rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 px-4 text-xs font-semibold text-white shadow-sm hover:opacity-95"
+                  className="h-9 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 text-xs font-semibold text-white shadow-2xs transition-colors"
                 >
                   {isSendingReset ? (
                     <>

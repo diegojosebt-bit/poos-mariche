@@ -28,13 +28,21 @@ type ExportSalesButtonProps = {
   fiados: Fiado[];
   dateRange?: DateRange;
   compact?: boolean;
+  canViewCostsAndProfits?: boolean;
 };
 
 const MAX_DAYS = 31;
 const MAX_DOCS = 2000;
 const PAGE_SIZE = 200;
 
-export function ExportSalesButton({ products, repairJobs, fiados, dateRange, compact = false }: ExportSalesButtonProps) {
+export function ExportSalesButton({
+  products,
+  repairJobs,
+  fiados,
+  dateRange,
+  compact = false,
+  canViewCostsAndProfits = true,
+}: ExportSalesButtonProps) {
   const isMobile = useIsMobile();
   const [internalDate, setInternalDate] = useState<DateRange | undefined>({
     from: subDays(new Date(), 6),
@@ -222,11 +230,11 @@ export function ExportSalesButton({ products, repairJobs, fiados, dateRange, com
                 'Cédula/RIF': sale.customerID || 'N/A',
                 'Producto/Servicio': item.name + (item.isPromo ? ' [OFERTA]' : ''),
                 'ID Transacción': sale.id,
-                'Costo Inversión ($)': Number(cost.toFixed(2)),
+                ...(canViewCostsAndProfits ? { 'Costo Inversión ($)': Number(cost.toFixed(2)) } : {}),
                 'Precio Venta Nom. ($)': Number(item.price.toFixed(2)),
                 'Cantidad': item.quantity,
                 'Ingreso Real ($ - Reposición)': Number(realRevenue.toFixed(2)),
-                'Ganancia Real ($ - Reposición)': Number(realProfit.toFixed(2)),
+                ...(canViewCostsAndProfits ? { 'Ganancia Real ($ - Reposición)': Number(realProfit.toFixed(2)) } : {}),
                 'Total Recibido (Bs)': Number((nominalRevenue * saleBcvRate).toFixed(2)),
                 'Tasa BCV': Number(saleBcvRate.toFixed(2)),
                 'Tasa Reposición': Number(saleParallelRate.toFixed(2)),
@@ -313,11 +321,11 @@ export function ExportSalesButton({ products, repairJobs, fiados, dateRange, com
             'Cédula/RIF': entry.customerID || repair?.customerID || 'N/A',
             'Producto/Servicio': label,
             'ID Transacción': entry.lastSaleId,
-            'Costo Inversión ($)': Number(proratedCost.toFixed(2)),
+            ...(canViewCostsAndProfits ? { 'Costo Inversión ($)': Number(proratedCost.toFixed(2)) } : {}),
             'Precio Venta Nom. ($)': Number(nominalIncome.toFixed(2)),
             'Cantidad': 1,
             'Ingreso Real ($ - Reposición)': Number(realIncome.toFixed(2)),
-            'Ganancia Real ($ - Reposición)': Number(realProfit.toFixed(2)),
+            ...(canViewCostsAndProfits ? { 'Ganancia Real ($ - Reposición)': Number(realProfit.toFixed(2)) } : {}),
             'Total Recibido (Bs)': Number((nominalIncome * entry.bcvRate).toFixed(2)),
             'Tasa BCV': Number(entry.bcvRate.toFixed(2)),
             'Tasa Reposición': Number(entry.parallelRate.toFixed(2)),
@@ -345,8 +353,8 @@ export function ExportSalesButton({ products, repairJobs, fiados, dateRange, com
         worksheet["!cols"] = colWidths;
     }
 
-    XLSX.writeFile(workbook, `Reporte_Ventas_Real_${format(from, "yyyy-MM-dd")}.xlsx`);
-    toast({ title: "Excel de Utilidad Real generado" });
+    XLSX.writeFile(workbook, `Reporte_Ventas_${format(from, "yyyy-MM-dd")}.xlsx`);
+    toast({ title: canViewCostsAndProfits ? "Excel de Utilidad Real generado" : "Excel de ventas generado" });
     } catch (error: any) {
       console.error('Export error:', error);
       toast({
@@ -416,7 +424,7 @@ export function ExportSalesButton({ products, repairJobs, fiados, dateRange, com
       <Button
         onClick={handleExport}
         disabled={!date?.from || isExporting}
-        className="h-10 sm:h-9 rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 px-4 text-xs font-medium text-white shadow-sm shadow-emerald-500/20"
+        className="h-10 sm:h-9 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 text-xs font-medium text-white shadow-2xs transition-colors"
       >
         <FileDown className="mr-1.5 h-3.5 w-3.5" />
         {isExporting ? 'Generando…' : 'Generar Excel'}

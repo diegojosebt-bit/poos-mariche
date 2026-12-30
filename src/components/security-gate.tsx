@@ -68,6 +68,11 @@ export function SecurityGate({ children, module }: SecurityGateProps) {
     const isAuthorized = useMemo(() => {
         if (isProfileLoading || !profile) return null;
 
+        // El panel Super Admin solo es accesible si la cuenta tiene privilegio `isAdmin === true`
+        if (module === 'admin' && profile.isAdmin !== true) {
+            return false;
+        }
+
         // MODO CAJEROS ACTIVO: el acceso depende del operador seleccionado en esta caja
         if (cashierMode) {
             if (!activeOperator) return false;
@@ -151,8 +156,9 @@ export function SecurityGate({ children, module }: SecurityGateProps) {
 
     if (isAuthorized) return <>{children}</>;
 
-    // Vista de acceso restringido cuando un cajero intenta entrar a un módulo fuera de sus permisos
-    if (cashierMode) {
+    // Vista de acceso restringido (sin permiso de Super Admin o sin permiso de módulo en modo cajeros)
+    if (cashierMode || (module === 'admin' && profile?.isAdmin !== true)) {
+        const isNotSuperAdmin = module === 'admin' && profile?.isAdmin !== true;
         return (
             <div className="flex flex-1 items-center justify-center bg-slate-100/70 p-4">
                 <div className="w-full max-w-[390px] overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl">
@@ -164,19 +170,27 @@ export function SecurityGate({ children, module }: SecurityGateProps) {
                             Sección restringida
                         </h2>
                         <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                            El perfil activo (<span className="font-semibold text-slate-700">{activeOperator?.name || "Operador"}</span>) no tiene permiso para abrir este módulo.
+                            {isNotSuperAdmin ? (
+                                "Esta sección es exclusiva para administradores globales de la plataforma."
+                            ) : (
+                                <>
+                                    El perfil activo (<span className="font-semibold text-slate-700">{activeOperator?.name || "Operador"}</span>) no tiene permiso para abrir este módulo.
+                                </>
+                            )}
                         </p>
                     </div>
 
                     <div className="space-y-2.5 p-5">
-                        <Button
-                            type="button"
-                            onClick={() => setIsOperatorPromptOpen(true)}
-                            className="h-10 w-full rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 text-xs font-semibold text-white shadow-sm hover:opacity-95"
-                        >
-                            <Users className="mr-2 h-4 w-4" />
-                            Cambiar a gerente / cajero
-                        </Button>
+                        {!isNotSuperAdmin && (
+                            <Button
+                                type="button"
+                                onClick={() => setIsOperatorPromptOpen(true)}
+                                className="h-10 w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-semibold text-white shadow-2xs transition-colors"
+                            >
+                                <Users className="mr-2 h-4 w-4" />
+                                Cambiar a gerente / cajero
+                            </Button>
+                        )}
                         <Button
                             type="button"
                             variant="outline"
@@ -261,7 +275,7 @@ export function SecurityGate({ children, module }: SecurityGateProps) {
                     )}
 
                     <Button
-                        className="h-11 w-full rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 text-xs font-semibold text-white shadow-sm transition-opacity hover:opacity-95"
+                        className="h-11 w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-semibold text-white shadow-2xs transition-colors"
                         onClick={handleUnlock}
                         disabled={isLockedOut || isVerifying || !pin.trim()}
                     >

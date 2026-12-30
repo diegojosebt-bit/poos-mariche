@@ -192,11 +192,16 @@ function POSContent() {
                     return;
                 }
 
+                const allowDiscountsOnRestore =
+                    !hasCashierSystemActive(profile) || canOperatorPerform(activeOperator, 'canGiveDiscounts');
                 const restoredCart = itemsToRestore.map(item => {
-                    if (item.isCustom) return item;
-                    const product = products.find(p => p.id === item.productId);
+                    const sanitized = (!allowDiscountsOnRestore && !item.isRepair)
+                        ? { ...item, discount: 0, isGift: false, isPromo: false }
+                        : item;
+                    if (sanitized.isCustom) return sanitized;
+                    const product = products.find(p => p.id === sanitized.productId);
                     if (!product) return null;
-                    return { ...item, name: product.name };
+                    return { ...sanitized, name: product.name };
                 }).filter((item): item is CartItem => item !== null);
 
                 const isMultiRegister = getEffectivePlanLimits(profile).isMultiRegister;
@@ -505,64 +510,29 @@ function POSContent() {
     }, []);
 
     return (
-        <div className="flex-1 flex flex-col bg-slate-100/70 text-slate-900 overflow-hidden">
-            {/* Inyección unificada de acciones de POS en la barra superior (1 sola fila) */}
+        <div className="flex-1 flex flex-col bg-[#F4F6FA] text-slate-900 overflow-hidden">
+            {/* Inyección unificada de acciones de POS en la barra superior (1 sola fila, agrupadas en Herramientas) */}
             {desktopTopBarHost && createPortal(
                 <div className="flex items-center gap-1.5 sm:gap-2">
                     <HeldSalesSheet heldSales={heldSales || []} />
 
-                    {/* En escritorio amplio (xl: >= 1280px) se ven los dos botones directos */}
-                    <div className="hidden xl:flex items-center gap-1.5">
-                        {canViewCosts && (
-                            <PriceCalculatorDialog>
-                                <Button 
-                                    variant="outline" 
-                                    size="sm" 
-                                    className="h-9 px-3 rounded-full border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs text-xs font-medium flex items-center gap-1.5 transition-all" 
-                                    aria-label="Calculadora de precios" 
-                                    title="Calculadora de precios"
-                                >
-                                    <Calculator className="h-3.5 w-3.5 text-blue-600 shrink-0" />
-                                    <span>Calculadora</span>
-                                </Button>
-                            </PriceCalculatorDialog>
-                        )}
-                        <CustomItemDialog 
-                            onAddCustomItem={handleAddCustomItem} 
-                            trigger={
-                                <Button 
-                                    variant="outline" 
-                                    size="sm" 
-                                    className="h-9 px-3 rounded-full border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs text-xs font-medium flex items-center gap-1.5 transition-all" 
-                                    title="Venta Rápida (Artículo Manual)"
-                                >
-                                    <Plus className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                                    <span>Venta Rápida</span>
-                                </Button>
-                            }
-                        />
-                    </div>
-
-                    {/* En tablet (768px - 1180px, ej: 1024x768) se agrupan en un desplegable como en móvil */}
-                    <div className="flex xl:hidden items-center">
-                        <POSActionsSheet
-                            heldSales={heldSales || []}
-                            onAddCustomItem={handleAddCustomItem}
-                            hideHeldSales
-                            trigger={
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className="h-9 px-2.5 rounded-full border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs text-xs font-medium flex items-center gap-1.5 transition-all"
-                                    aria-label="Herramientas: Calculadora y Venta Rápida"
-                                    title="Herramientas (Calculadora y Venta Rápida)"
-                                >
-                                    <SlidersHorizontal className="h-3.5 w-3.5 text-blue-600 shrink-0" />
-                                    <span className="text-xs font-medium">Herramientas</span>
-                                </Button>
-                            }
-                        />
-                    </div>
+                    <POSActionsSheet
+                        heldSales={heldSales || []}
+                        onAddCustomItem={handleAddCustomItem}
+                        hideHeldSales
+                        trigger={
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-9 px-3 rounded-full border-[#E5E7EB] bg-white hover:bg-slate-50 text-slate-700 shadow-2xs text-xs font-medium flex items-center gap-1.5 transition-all"
+                                aria-label="Herramientas: Calculadora y Venta Rápida"
+                                title="Herramientas (Calculadora y Venta Rápida)"
+                            >
+                                <SlidersHorizontal className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                                <span className="text-xs font-medium">Herramientas</span>
+                            </Button>
+                        }
+                    />
                 </div>,
                 desktopTopBarHost
             )}
@@ -583,8 +553,8 @@ function POSContent() {
                         aria-selected={mobilePane === 'products'}
                         variant="ghost"
                         className={cn(
-                            "h-8 flex-1 rounded-lg text-xs font-semibold text-slate-600 transition-all",
-                            mobilePane === 'products' && "bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 text-white shadow-xs font-bold hover:text-white"
+                            "h-8 flex-1 rounded-lg text-xs font-medium text-slate-600 transition-all",
+                            mobilePane === 'products' && "bg-blue-600 text-white shadow-2xs font-semibold hover:bg-blue-700 hover:text-white"
                         )}
                         onClick={() => setMobilePane('products')}
                     >
@@ -595,8 +565,8 @@ function POSContent() {
                         aria-selected={mobilePane === 'cart'}
                         variant="ghost"
                         className={cn(
-                            "h-8 flex-1 gap-1.5 rounded-lg text-xs font-semibold text-slate-600 transition-all",
-                            mobilePane === 'cart' && "bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 text-white shadow-xs font-bold hover:text-white"
+                            "h-8 flex-1 gap-1.5 rounded-lg text-xs font-medium text-slate-600 transition-all",
+                            mobilePane === 'cart' && "bg-blue-600 text-white shadow-2xs font-semibold hover:bg-blue-700 hover:text-white"
                         )}
                         onClick={() => setMobilePane('cart')}
                     >
@@ -604,7 +574,7 @@ function POSContent() {
                         {cartCount > 0 && (
                             <span
                                 key={cartCount}
-                                className="mm-bump rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-black tabular-nums text-white shadow-xs"
+                                className="mm-bump rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white"
                             >
                                 {cartCount}
                             </span>
@@ -613,9 +583,9 @@ function POSContent() {
                 </div>
             </div>
 
-            <main className="flex-1 flex flex-col md:grid md:grid-cols-12 lg:grid-cols-[400px_1fr] xl:grid-cols-[435px_1fr] 2xl:grid-cols-[470px_1fr] overflow-hidden bg-slate-100/70">
+            <main className="flex-1 flex flex-col md:grid md:grid-cols-12 lg:grid-cols-[400px_1fr] xl:grid-cols-[435px_1fr] 2xl:grid-cols-[470px_1fr] overflow-hidden bg-[#F4F6FA]">
                 <div className={cn(
-                    "order-1 md:order-2 md:col-span-5 lg:col-span-1 p-2 sm:p-3 xl:p-4 overflow-hidden flex flex-col flex-1 min-w-0 min-h-0 bg-slate-100/60",
+                    "order-1 md:order-2 md:col-span-5 lg:col-span-1 p-2 sm:p-3 xl:p-4 overflow-hidden flex flex-col flex-1 min-w-0 min-h-0 bg-[#F4F6FA]",
                     mobilePane === 'cart' && "hidden md:flex"
                 )}>
                      <ProductGrid 

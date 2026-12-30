@@ -8,10 +8,12 @@ import {
   AlertCircle,
   Loader2,
   Unplug,
+  ChevronDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { SmoothCollapse } from "@/components/ui/smooth-collapse";
 import { SettingsCard } from "@/components/settings/settings-card";
 import { useToast } from "@/hooks/use-toast";
 import { useDashboardStore } from "@/contexts/dashboard-context";
@@ -49,6 +51,7 @@ export function PrinterSettingsCard({ className }: { className?: string }) {
   const [deviceLabel, setDeviceLabel] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   useEffect(() => {
     const loaded = loadPrinterConfig();
@@ -259,7 +262,7 @@ export function PrinterSettingsCard({ className }: { className?: string }) {
         {/* Controles detallados de ESC/POS */}
         {config.mode === "escpos" && support.anySupported && (
           <div className="space-y-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {/* Canal de conexión */}
               <div className="space-y-1">
                 <Label className="text-[11px] font-medium text-slate-600">
@@ -320,89 +323,117 @@ export function PrinterSettingsCard({ className }: { className?: string }) {
                   ))}
                 </div>
               </div>
-
-              {/* Tamaño de fuente nativa */}
-              <div className="space-y-1 sm:col-span-2">
-                <Label className="text-[11px] font-medium text-slate-600">
-                  Tamaño de letra nativa
-                </Label>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(
-                    [
-                      { id: "compact", label: "Compacta", hint: "42/56 col" },
-                      { id: "normal", label: "Normal", hint: "32/48 col" },
-                      { id: "large", label: "Grande", hint: "Doble alto" },
-                    ] as { id: PrinterFontSize; label: string; hint: string }[]
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => updateConfig({ fontSize: opt.id })}
-                      className={cn(
-                        "flex h-9 flex-col items-center justify-center rounded-lg border px-2 text-center transition-all duration-150 active:scale-[0.98]",
-                        config.fontSize === opt.id
-                          ? "border-blue-600 bg-blue-50 text-blue-700"
-                          : "border-slate-200/80 bg-white text-slate-700 hover:bg-slate-50"
-                      )}
-                    >
-                      <span className="text-[11px] font-semibold leading-none">
-                        {opt.label}
-                      </span>
-                      <span className="mt-0.5 text-[9px] text-slate-500 tabular-nums leading-none">
-                        {opt.hint}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
             </div>
 
-            {/* Fila secundaria: corte automático + velocidad serial */}
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-3 py-2">
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-medium text-slate-800">
-                    Corte automático de papel
-                  </p>
-                  <p className="truncate text-[10px] text-slate-500">
-                    Envía comando GS V al finalizar el ticket
-                  </p>
+            {/* Opciones técnicas avanzadas (acordeón colapsable) */}
+            <div className="rounded-xl border border-slate-200/80 bg-white/80 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setAdvancedOpen((prev) => !prev)}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left hover:bg-slate-50/80 transition-colors"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-xs font-medium text-slate-700">
+                    Opciones técnicas avanzadas
+                  </span>
+                  <span className="text-[10px] text-slate-400 truncate">
+                    Letra, corte automático y velocidad COM
+                  </span>
                 </div>
-                <Switch
-                  checked={config.autoCut}
-                  onCheckedChange={(checked) => updateConfig({ autoCut: checked })}
+                <ChevronDown
+                  className={cn(
+                    "h-3.5 w-3.5 text-slate-400 transition-transform duration-200 shrink-0",
+                    advancedOpen && "rotate-180 text-slate-700"
+                  )}
                 />
-              </div>
+              </button>
 
-              {config.connection === "serial" && (
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-3 py-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-medium text-slate-800">
-                      Velocidad puerto COM
-                    </p>
-                    <p className="truncate text-[10px] text-slate-500">
-                      9600 estándar · 115200 rápidas
-                    </p>
+              <SmoothCollapse open={advancedOpen} collapseMargin={false}>
+                <div className="px-3 pb-3 pt-2.5 border-t border-slate-100 space-y-3 bg-slate-50/40">
+                  {/* Tamaño de fuente nativa */}
+                  <div className="space-y-1">
+                    <Label className="text-[11px] font-medium text-slate-600">
+                      Tamaño de letra nativa
+                    </Label>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { id: "compact", label: "Compacta", hint: "42/56 col" },
+                          { id: "normal", label: "Normal", hint: "32/48 col" },
+                          { id: "large", label: "Grande", hint: "Doble alto" },
+                        ] as { id: PrinterFontSize; label: string; hint: string }[]
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => updateConfig({ fontSize: opt.id })}
+                          className={cn(
+                            "flex h-9 flex-col items-center justify-center rounded-lg border px-2 text-center transition-all duration-150 active:scale-[0.98]",
+                            config.fontSize === opt.id
+                              ? "border-blue-600 bg-blue-50 text-blue-700"
+                              : "border-slate-200/80 bg-white text-slate-700 hover:bg-slate-50"
+                          )}
+                        >
+                          <span className="text-[11px] font-semibold leading-none">
+                            {opt.label}
+                          </span>
+                          <span className="mt-0.5 text-[9px] text-slate-500 tabular-nums leading-none">
+                            {opt.hint}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1">
-                    {([9600, 115200] as SerialBaudRate[]).map((rate) => (
-                      <button
-                        key={rate}
-                        type="button"
-                        onClick={() => updateConfig({ baudRate: rate })}
-                        className={cn(
-                          "h-7 rounded-md border px-2 text-[11px] font-medium tabular-nums transition-all",
-                          (config.baudRate || 9600) === rate
-                            ? "border-blue-600 bg-blue-50 text-blue-700 font-semibold"
-                            : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
-                        )}
-                      >
-                        {rate}
-                      </button>
-                    ))}
+
+                  {/* Corte automático + velocidad serial */}
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-3 py-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-medium text-slate-800">
+                          Corte automático de papel
+                        </p>
+                        <p className="truncate text-[10px] text-slate-500">
+                          Envía comando GS V al finalizar el ticket
+                        </p>
+                      </div>
+                      <Switch
+                        checked={config.autoCut}
+                        onCheckedChange={(checked) => updateConfig({ autoCut: checked })}
+                      />
+                    </div>
+
+                    {config.connection === "serial" && (
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-3 py-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium text-slate-800">
+                            Velocidad puerto COM
+                          </p>
+                          <p className="truncate text-[10px] text-slate-500">
+                            9600 estándar · 115200 rápidas
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          {([9600, 115200] as SerialBaudRate[]).map((rate) => (
+                            <button
+                              key={rate}
+                              type="button"
+                              onClick={() => updateConfig({ baudRate: rate })}
+                              className={cn(
+                                "h-7 rounded-md border px-2 text-[11px] font-medium tabular-nums transition-all",
+                                (config.baudRate || 9600) === rate
+                                  ? "border-blue-600 bg-blue-50 text-blue-700 font-semibold"
+                                  : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                              )}
+                            >
+                              {rate}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
-              )}
+              </SmoothCollapse>
             </div>
 
             {/* Botones de acción: Vincular, Ticket de prueba y Desconectar */}

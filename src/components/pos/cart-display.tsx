@@ -3,7 +3,13 @@
 import { cleanObject } from "@/lib/json-guard";
 import type { CartItem, Payment, Product, Sale, RepairJob, ReservedPart, RepairPaymentAllocation } from "@/lib/types";
 import { Button } from "../ui/button";
-import { Trash2, TicketPercent, Gift, ParkingSquare, UserPlus, UserX, UserCheck, User, Search, BadgePercent, Tag, ShoppingCart, ArrowRight, ArrowLeft, ShieldAlert, Plus, Minus } from "lucide-react";
+import { Trash2, TicketPercent, Gift, ParkingSquare, UserPlus, UserX, UserCheck, User, Search, BadgePercent, Tag, ShoppingCart, ArrowRight, ArrowLeft, ShieldAlert, Plus, Minus, MoreVertical } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
 import dynamic from "next/dynamic";
 import { useState, useMemo, useEffect } from "react";
 import { useCurrency } from "@/hooks/use-currency";
@@ -133,21 +139,14 @@ function CustomerDialog({ onSave, currentName, currentID }: { onSave: (name: str
                 </Button>
             </DialogTrigger>
             <DialogContent className="w-[calc(100%-1.5rem)] max-w-[400px] p-0 sm:p-0 gap-0 overflow-hidden rounded-2xl bg-white border border-slate-200 text-slate-900 shadow-2xl">
-                <div className="px-4 py-3 sm:px-5 border-b border-slate-100 bg-white">
-                    <DialogHeader className="space-y-0 pr-10 text-left">
-                        <div className="flex h-11 items-center gap-2.5 sm:h-auto">
-                            <div className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 via-blue-500 to-indigo-600 text-white shadow-sm">
-                                <UserPlus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                            </div>
-                            <div className="min-w-0">
-                                <DialogTitle className="text-sm sm:text-[15px] font-semibold text-slate-900 leading-none sm:leading-tight">
-                                    Datos del Cliente
-                                </DialogTitle>
-                                <DialogDescription className="sr-only sm:not-sr-only sm:block sm:mt-0.5 text-slate-500 text-[11px] font-normal">
-                                    Aparecerán en la nota de venta y el comprobante.
-                                </DialogDescription>
-                            </div>
-                        </div>
+                <div className="px-4 py-3.5 sm:px-5 border-b border-slate-100 bg-white">
+                    <DialogHeader className="space-y-0.5 pr-10 text-left">
+                        <DialogTitle className="text-sm sm:text-[15px] font-semibold text-slate-900">
+                            Datos del Cliente
+                        </DialogTitle>
+                        <DialogDescription className="text-slate-500 text-[11px] font-normal">
+                            Aparecerán en la nota de venta y el comprobante.
+                        </DialogDescription>
                     </DialogHeader>
                 </div>
                 <div className="px-4 py-3.5 sm:px-5 space-y-3 bg-white">
@@ -198,7 +197,7 @@ function CustomerDialog({ onSave, currentName, currentID }: { onSave: (name: str
                     </div>
                 </div>
                 <div className="px-4 py-3 sm:px-5 border-t border-slate-100 bg-white">
-                    <Button onClick={handleSave} className="w-full h-10 rounded-xl text-xs sm:text-sm font-medium bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-sm" disabled={!id.trim() && !name.trim()}>
+                    <Button onClick={handleSave} className="w-full h-10 rounded-xl text-xs sm:text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white shadow-2xs" disabled={!id.trim() && !name.trim()}>
                         Guardar Datos
                     </Button>
                 </div>
@@ -273,23 +272,16 @@ function PreCheckoutCustomerDialog({
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="w-[calc(100%-1.5rem)] max-w-[390px] p-0 sm:p-0 gap-0 overflow-hidden rounded-2xl bg-white border border-slate-200 text-slate-900 shadow-2xl">
-                <div className="px-4 py-3 sm:px-5 border-b border-slate-100 bg-white">
+                <div className="px-4 py-3.5 sm:px-5 border-b border-slate-100 bg-white">
                     <DialogHeader className="space-y-0 pr-10 text-left">
-                        <div className="flex h-11 items-center gap-2.5 sm:h-auto">
-                            <div className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 via-blue-500 to-indigo-600 text-white shadow-sm">
-                                <UserPlus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                            </div>
-                            <div className="min-w-0">
-                                <DialogTitle className="text-sm sm:text-[15px] font-semibold text-slate-900 leading-none sm:leading-tight">
-                                    {mode === 'ask' ? '¿Asignar cliente?' : 'Asignar cliente'}
-                                </DialogTitle>
-                                <DialogDescription className="sr-only">
-                                    {mode === 'ask'
-                                        ? 'Elige si continuar como cliente general o asignar datos del cliente antes de pagar.'
-                                        : 'Ingresa la cédula o nombre del cliente antes de continuar al cobro.'}
-                                </DialogDescription>
-                            </div>
-                        </div>
+                        <DialogTitle className="text-sm sm:text-[15px] font-semibold text-slate-900">
+                            {mode === 'ask' ? '¿Asignar cliente?' : 'Asignar cliente'}
+                        </DialogTitle>
+                        <DialogDescription className="sr-only">
+                            {mode === 'ask'
+                                ? 'Elige si continuar como cliente general o asignar datos del cliente antes de pagar.'
+                                : 'Ingresa la cédula o nombre del cliente antes de continuar al cobro.'}
+                        </DialogDescription>
                     </DialogHeader>
                 </div>
 
@@ -303,7 +295,7 @@ function PreCheckoutCustomerDialog({
                             <Button
                                 type="button"
                                 onClick={() => setMode('assign')}
-                                className="w-full h-10 rounded-xl text-xs sm:text-sm font-medium bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-sm shadow-blue-500/20 flex items-center justify-center gap-2"
+                                className="w-full h-10 rounded-xl text-xs sm:text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white shadow-2xs flex items-center justify-center gap-2"
                             >
                                 <UserPlus className="w-4 h-4" />
                                 <span>Asignar cliente</span>
@@ -388,7 +380,7 @@ function PreCheckoutCustomerDialog({
                                 type="button"
                                 onClick={handleSaveAndPay}
                                 disabled={!id.trim() && !name.trim()}
-                                className="flex-1 h-10 sm:h-9 rounded-xl sm:rounded-lg text-xs sm:text-sm font-medium bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-sm flex items-center justify-center gap-1.5"
+                                className="flex-1 h-10 sm:h-9 rounded-xl sm:rounded-lg text-xs sm:text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white shadow-2xs flex items-center justify-center gap-1.5"
                             >
                                 <span>Guardar y cobrar</span>
                                 <ArrowRight className="w-3.5 h-3.5" />
@@ -461,7 +453,7 @@ function DiscountItemControl({
                         autoFocus
                         onKeyDown={(e) => e.key === 'Enter' && handleConfirm()}
                     />
-                    <Button onClick={handleConfirm} className="w-full h-8 rounded-lg text-xs font-medium bg-gradient-to-r from-blue-600 to-indigo-600 text-white">
+                    <Button onClick={handleConfirm} className="w-full h-8 rounded-lg text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white transition-colors">
                         Aplicar
                     </Button>
                 </div>
@@ -547,7 +539,7 @@ function CartQuantityInput({
     );
 }
 
-/** Acciones de una línea del carrito (compartidas por tabla y tarjeta móvil). */
+/** Acciones de una línea del carrito: menú ⋮ (Oferta/Descuento/Obsequio) + Eliminar. */
 function CartLineActions({
     item,
     hasPromoAvailable,
@@ -567,88 +559,133 @@ function CartLineActions({
     onUpdateDiscount: (productId: string, discount: number) => void;
     touch?: boolean;
 }) {
+    const [discountOpen, setDiscountOpen] = useState(false);
+    const [tempDiscount, setTempDiscount] = useState("");
+
+    const showPromo = canGiveDiscounts && hasPromoAvailable && !item.isCustom;
+    const showDiscountOrGift = canGiveDiscounts && !item.isRepair;
+    const hasMenuOptions = showPromo || showDiscountOrGift;
+    const hasActiveModifier = Boolean(item.isPromo || item.isGift || (item.discount || 0) > 0);
+
     const baseBtnClass = touch
         ? "h-9 w-9 rounded-lg inline-flex items-center justify-center transition-all duration-150 active:scale-95"
         : "h-7 w-7 rounded-lg inline-flex items-center justify-center transition-all duration-150 active:scale-95";
 
+    const openDiscountDialog = () => {
+        setTempDiscount((item.discount || 0) > 0 ? String(item.discount) : "");
+        setDiscountOpen(true);
+    };
+
+    const handleConfirmDiscount = () => {
+        const d = Math.max(0, parseFloat(tempDiscount) || 0);
+        onUpdateDiscount(item.productId, d);
+        setDiscountOpen(false);
+    };
+
     return (
-        <div className="flex items-center justify-end gap-1">
-            <TooltipProvider>
-                {canGiveDiscounts && hasPromoAvailable && !item.isCustom && (
-                    <Tooltip>
-                        <TooltipTrigger asChild>
+        <>
+            <div className="flex items-center justify-end gap-1">
+                {hasMenuOptions && (
+                    <DropdownMenu modal={false}>
+                        <DropdownMenuTrigger asChild>
                             <Button
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                title="Activar Tasa de Reposición (Oferta)"
-                                aria-label="Activar Tasa de Reposición (Oferta)"
+                                title="Opciones del artículo"
+                                aria-label="Opciones del artículo"
                                 className={cn(
                                     baseBtnClass,
-                                    item.isPromo
-                                        ? "text-blue-600 bg-blue-100 hover:bg-blue-200/70"
-                                        : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                                    hasActiveModifier
+                                        ? "bg-blue-50 text-blue-700 hover:bg-blue-100"
+                                        : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                                 )}
-                                onClick={() => onTogglePromo(item.productId)}
                             >
-                                <TicketPercent className="w-3.5 h-3.5" />
+                                <MoreVertical className="h-3.5 w-3.5" />
                             </Button>
-                        </TooltipTrigger>
-                        <TooltipContent><p>Activar Tasa de Reposición (Oferta)</p></TooltipContent>
-                    </Tooltip>
-                )}
-
-                {canGiveDiscounts && !item.isRepair && (
-                    <>
-                        <DiscountItemControl
-                            productId={item.productId}
-                            currentDiscount={item.discount || 0}
-                            onApply={onUpdateDiscount}
-                            touch={touch}
-                        />
-
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    title="Marcar como Obsequio"
-                                    aria-label="Marcar como Obsequio"
-                                    className={cn(
-                                        baseBtnClass,
-                                        item.isGift
-                                            ? "text-emerald-600 bg-emerald-100 hover:bg-emerald-200/70"
-                                            : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
-                                    )}
-                                    onClick={() => onToggleGift(item.productId)}
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-48 rounded-xl border-slate-200 bg-white p-1 shadow-xl">
+                            {showPromo && (
+                                <DropdownMenuItem
+                                    onSelect={() => onTogglePromo(item.productId)}
+                                    className="cursor-pointer rounded-lg px-2.5 py-2 text-xs font-normal text-slate-700"
                                 >
-                                    <Gift className="w-3.5 h-3.5" />
-                                </Button>
-                            </TooltipTrigger>
-                            <TooltipContent><p>Marcar como Obsequio</p></TooltipContent>
-                        </Tooltip>
-                    </>
+                                    <TicketPercent className={cn("mr-2 h-3.5 w-3.5", item.isPromo ? "text-blue-600" : "text-slate-500")} />
+                                    <span>{item.isPromo ? "Quitar oferta" : "Aplicar oferta"}</span>
+                                </DropdownMenuItem>
+                            )}
+                            {showDiscountOrGift && (
+                                <>
+                                    <DropdownMenuItem
+                                        onSelect={() => openDiscountDialog()}
+                                        className="cursor-pointer rounded-lg px-2.5 py-2 text-xs font-normal text-slate-700"
+                                    >
+                                        <BadgePercent className={cn("mr-2 h-3.5 w-3.5", (item.discount || 0) > 0 ? "text-amber-600" : "text-slate-500")} />
+                                        <span>{(item.discount || 0) > 0 ? `Descuento (-$${(item.discount || 0).toFixed(2)})` : "Aplicar descuento"}</span>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                        onSelect={() => onToggleGift(item.productId)}
+                                        className="cursor-pointer rounded-lg px-2.5 py-2 text-xs font-normal text-slate-700"
+                                    >
+                                        <Gift className={cn("mr-2 h-3.5 w-3.5", item.isGift ? "text-emerald-600" : "text-slate-500")} />
+                                        <span>{item.isGift ? "Quitar obsequio" : "Marcar obsequio"}</span>
+                                    </DropdownMenuItem>
+                                </>
+                            )}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                 )}
 
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            title="Quitar del carrito"
-                            aria-label="Quitar del carrito"
-                            className={cn(baseBtnClass, "text-slate-500 hover:text-red-600 hover:bg-red-50")}
-                            onClick={() => onRemoveItem(item.productId, item.isRepair)}
-                        >
-                            <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
-                    </TooltipTrigger>
-                    <TooltipContent><p>Quitar del carrito</p></TooltipContent>
-                </Tooltip>
-            </TooltipProvider>
-        </div>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    title="Quitar del carrito"
+                    aria-label="Quitar del carrito"
+                    className={cn(baseBtnClass, "text-slate-400 hover:text-rose-600 hover:bg-rose-50")}
+                    onClick={() => onRemoveItem(item.productId, item.isRepair)}
+                >
+                    <Trash2 className="w-3.5 h-3.5" />
+                </Button>
+            </div>
+
+            {showDiscountOrGift && (
+                <Dialog open={discountOpen} onOpenChange={setDiscountOpen}>
+                    <DialogContent className="w-[calc(100%-2rem)] max-w-[320px] rounded-2xl border-slate-200 bg-white p-4 shadow-xl">
+                        <DialogHeader className="space-y-0.5 text-left">
+                            <DialogTitle className="text-sm font-semibold text-slate-900">Descuento por unidad</DialogTitle>
+                            <DialogDescription className="truncate text-[11px] text-slate-500">
+                                {item.name}
+                            </DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-2 py-2">
+                            <Label className="text-xs font-medium text-slate-600">Monto a descontar ($/un)</Label>
+                            <Input
+                                type="number"
+                                name="mm-item-discount"
+                                autoComplete="off"
+                                step="0.01"
+                                min="0"
+                                value={tempDiscount}
+                                onChange={(e) => setTempDiscount(e.target.value)}
+                                placeholder="0.00"
+                                autoFocus
+                                onKeyDown={(e) => e.key === 'Enter' && handleConfirmDiscount()}
+                                className="h-9 rounded-lg border-slate-200 bg-white text-xs font-medium tabular-nums text-slate-900"
+                            />
+                        </div>
+                        <DialogFooter className="flex-row justify-end gap-2">
+                            <Button type="button" variant="outline" size="sm" onClick={() => setDiscountOpen(false)} className="h-8 rounded-lg border-[#E5E7EB] text-xs">
+                                Cancelar
+                            </Button>
+                            <Button type="button" size="sm" onClick={handleConfirmDiscount} className="h-8 rounded-lg bg-blue-600 text-xs text-white hover:bg-blue-700">
+                                Aplicar
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+            )}
+        </>
     );
 }
 
@@ -784,6 +821,7 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
     changeGiven: Payment[],
     totalChangeInUSD: number,
     customRepairAllocations?: Record<string, number>,
+    customerOverride?: { name?: string; id?: string },
   ): Promise<Sale | null> => {
       if (!firestore || !user) return null;
 
@@ -1036,8 +1074,10 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
             });
 
         const primaryRepairJob = repairUpdatesList[0]?.sourceJob || activeRepairJob;
-        const resolvedCustomerName = customerName.trim() || primaryRepairJob?.customerName || null;
-        const resolvedCustomerID = customerID.trim() || primaryRepairJob?.customerID || null;
+        const effectiveCustomerName = (customerOverride?.name ?? customerName).trim();
+        const effectiveCustomerID = (customerOverride?.id ?? customerID).trim();
+        const resolvedCustomerName = effectiveCustomerName || primaryRepairJob?.customerName || null;
+        const resolvedCustomerID = effectiveCustomerID || primaryRepairJob?.customerID || null;
         const paidRepairIds = repairAllocationsList.map(a => a.repairJobId);
 
         const cashierId = activeOperator?.id || OWNER_OPERATOR_ID;
@@ -1464,11 +1504,11 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
                         </div>
 
                         <div className="mt-1 flex flex-wrap gap-1">
-                            {item.isPromo && <Badge className="bg-blue-600 text-white text-[10px] h-4 px-1.5 font-medium">Oferta</Badge>}
-                            {(item.discount || 0) > 0 && <Badge variant="outline" className="text-[10px] h-4 px-1.5 border-amber-300 bg-amber-50 text-amber-700 font-medium">-${(item.discount ?? 0).toFixed(2)}</Badge>}
-                            {item.isGift && <Badge className="bg-emerald-600 text-white text-[10px] h-4 px-1.5 font-medium">Obsequio</Badge>}
-                            {item.isWarranty && <Badge className="bg-amber-600 text-white text-[10px] h-4 px-1.5 font-medium">Garantía</Badge>}
-                            {item.isRepair && <Badge variant="outline" className="text-[10px] h-4 px-1.5 border-blue-300 bg-blue-50 text-blue-700 font-medium">Reparación</Badge>}
+                            {item.isPromo && <Badge variant="outline" className="border-blue-200 bg-blue-50 text-blue-700 text-[10px] h-4 px-1.5 font-medium">Oferta</Badge>}
+                            {(item.discount || 0) > 0 && <Badge variant="outline" className="text-[10px] h-4 px-1.5 border-amber-200 bg-amber-50 text-amber-700 font-medium">-${(item.discount ?? 0).toFixed(2)}</Badge>}
+                            {item.isGift && <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px] h-4 px-1.5 font-medium">Obsequio</Badge>}
+                            {item.isWarranty && <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700 text-[10px] h-4 px-1.5 font-medium">Garantía</Badge>}
+                            {item.isRepair && <Badge variant="outline" className="text-[10px] h-4 px-1.5 border-blue-200 bg-blue-50 text-blue-700 font-medium">Reparación</Badge>}
                         </div>
 
                         <div className="mt-2 flex items-center gap-1.5">
@@ -1527,7 +1567,7 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
                     <TableHead className="min-w-0 pl-3.5 pr-2 text-[11px] font-medium whitespace-nowrap text-slate-500">Producto</TableHead>
                     <TableHead className="w-[104px] px-1.5 text-center text-[11px] font-medium whitespace-nowrap text-slate-500">Cant / Peso</TableHead>
                     <TableHead className="w-[72px] px-1.5 text-right text-[11px] font-medium whitespace-nowrap text-slate-500">Total</TableHead>
-                    <TableHead className="w-[116px] pl-1.5 pr-3 text-right text-[11px] font-medium whitespace-nowrap text-slate-500">Acciones</TableHead>
+                    <TableHead className="w-[72px] pl-1.5 pr-3 text-right text-[11px] font-medium whitespace-nowrap text-slate-500">Acciones</TableHead>
                 </TableRow>
             </TableHeader>
             <TableBody>
@@ -1556,11 +1596,11 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
                                 <div className="flex min-w-0 flex-col gap-1">
                                     <span className={cn("line-clamp-2 break-words text-slate-800 font-medium leading-snug", (item.isGift || item.isWarranty) && "line-through text-slate-400")}>{item.name}</span>
                                     <div className="flex flex-wrap gap-1">
-                                        {item.isPromo && <Badge className="bg-blue-600 text-white text-[10px] h-4 px-1.5 font-medium">Oferta</Badge>}
-                                        {(item.discount || 0) > 0 && <Badge variant="outline" className="text-[10px] h-4 px-1.5 border-amber-300 bg-amber-50 text-amber-700 font-medium tabular-nums">-${(item.discount ?? 0).toFixed(2)}</Badge>}
-                                        {item.isGift && <Badge className="bg-emerald-600 text-white text-[10px] h-4 px-1.5 font-medium">Obsequio</Badge>}
-                                        {item.isWarranty && <Badge className="bg-amber-600 text-white text-[10px] h-4 px-1.5 font-medium">Garantía</Badge>}
-                                        {item.isRepair && <Badge variant="outline" className="text-[10px] h-4 px-1.5 border-blue-300 bg-blue-50 text-blue-700 font-medium">Reparación</Badge>}
+                                        {item.isPromo && <Badge variant="outline" className="border-blue-200 bg-blue-50 text-blue-700 text-[10px] h-4 px-1.5 font-medium">Oferta</Badge>}
+                                        {(item.discount || 0) > 0 && <Badge variant="outline" className="text-[10px] h-4 px-1.5 border-amber-200 bg-amber-50 text-amber-700 font-medium tabular-nums">-${(item.discount ?? 0).toFixed(2)}</Badge>}
+                                        {item.isGift && <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px] h-4 px-1.5 font-medium">Obsequio</Badge>}
+                                        {item.isWarranty && <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700 text-[10px] h-4 px-1.5 font-medium">Garantía</Badge>}
+                                        {item.isRepair && <Badge variant="outline" className="text-[10px] h-4 px-1.5 border-blue-200 bg-blue-50 text-blue-700 font-medium">Reparación</Badge>}
                                     </div>
                                 </div>
                             </TableCell>
@@ -1605,7 +1645,7 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
                             <TableCell className="w-[72px] px-1.5 py-2 text-right font-medium text-xs tabular-nums whitespace-nowrap text-slate-800">
                                 {getSymbol()}{formatCurrency(getPrice(item) * item.quantity)}
                             </TableCell>
-                            <TableCell className="w-[116px] pl-1.5 pr-3 py-2 text-right">
+                            <TableCell className="w-[72px] pl-1.5 pr-3 py-2 text-right">
                                 <CartLineActions
                                     item={item}
                                     hasPromoAvailable={hasPromoAvailable}
@@ -1655,15 +1695,9 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
             size="lg" 
             onClick={() => {
                 if (cart.length === 0 || isSupervisorMode) return;
-                const hasAssignedCustomer = Boolean(customerName.trim() || customerID.trim());
-                const isRepairWithCustomer = Boolean(cart.some(i => i.isRepair) && activeRepairJob?.customerName);
-                if (hasAssignedCustomer || isRepairWithCustomer) {
-                    setIsCheckoutOpen(true);
-                } else {
-                    setIsCustomerPromptOpen(true);
-                }
+                setIsCheckoutOpen(true);
             }}
-            className="h-11 w-full text-sm font-medium rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-sm shadow-emerald-500/25 transition-all duration-150 active:scale-[0.98] flex items-center justify-center gap-2" 
+            className="h-11 w-full text-sm font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs transition-all duration-150 active:scale-[0.98] flex items-center justify-center gap-2" 
             disabled={cart.length === 0 || isSupervisorMode}
         >
             <span>{isSupervisorMode ? 'Cobro pausado (Modo Supervisor)' : 'Pagar Compra'}</span>
@@ -1671,21 +1705,6 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
                 <span className="text-xs font-normal tabular-nums opacity-90">({cartCount} {cartCount === 1 ? 'artículo' : 'artículos'})</span>
             )}
         </Button>
-
-        <PreCheckoutCustomerDialog
-            open={isCustomerPromptOpen}
-            onOpenChange={setIsCustomerPromptOpen}
-            onContinueGeneral={() => {
-                setIsCustomerPromptOpen(false);
-                setIsCheckoutOpen(true);
-            }}
-            onAssignAndContinue={(name, id) => {
-                setCustomerName(name);
-                setCustomerID(id);
-                setIsCustomerPromptOpen(false);
-                setIsCheckoutOpen(true);
-            }}
-        />
 
         <CheckoutDialog 
             open={isCheckoutOpen}
@@ -1701,6 +1720,10 @@ export function CartDisplay({ cart, allProducts, onUpdateQuantity, onUpdateDisco
             nonRepairTotal={nonRepairTotal}
             customerName={customerName || activeRepairJob?.customerName || ""}
             customerID={customerID || activeRepairJob?.customerID || ""}
+            onCustomerChange={(name, id) => {
+                setCustomerName(name);
+                setCustomerID(id);
+            }}
         />
         
         <div className="grid grid-cols-2 gap-2">

@@ -256,7 +256,7 @@ export function ProductGrid({ products, onProductSelect, isLoading, mutateProduc
                     <Button
                         variant="secondary"
                         size="sm"
-                        className="h-9 px-2.5 text-xs font-medium sm:h-7 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-sm"
+                        className="h-9 px-2.5 text-xs font-medium sm:h-7 rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-2xs transition-colors"
                         onClick={onLoadMore}
                         disabled={isLoadingMore}
                     >

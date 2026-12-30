@@ -33,6 +33,8 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { useDashboardStore } from "@/contexts/dashboard-context";
+import { AdminAuthDialog } from "@/components/admin-auth-dialog";
+import { useState } from "react";
 
 type HeldSalesSheetProps = {
   heldSales: HeldSale[];
@@ -46,6 +48,7 @@ export function HeldSalesSheet({ heldSales, trigger, onSaleRestored, open, onOpe
     const { firestore, user } = useFirebase();
     const { removeCachedItem } = useDashboardStore();
     const router = useRouter();
+    const [pendingDeleteSale, setPendingDeleteSale] = useState<HeldSale | null>(null);
 
     const handleRestoreSale = (sale: HeldSale) => {
         // Al restaurar, removemos de la lista global de espera (0ms)
@@ -113,25 +116,11 @@ export function HeldSalesSheet({ heldSales, trigger, onSaleRestored, open, onOpe
                             <p className="text-[11px] text-blue-600 font-semibold">{sale.items.length} artículo(s)</p>
                         </div>
                         <div className="flex items-center gap-1.5">
-                            <AlertDialog>
-                                <AlertDialogTrigger asChild>
-                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-rose-600 hover:bg-rose-50">
-                                        <Trash2 className="h-4 w-4" />
-                                    </Button>
-                                </AlertDialogTrigger>
-                                <AlertDialogContent className="bg-white border-slate-200 text-slate-900 shadow-xl">
-                                    <AlertDialogHeader>
-                                        <AlertDialogTitle className="text-slate-900 font-bold">¿Eliminar esta venta en espera?</AlertDialogTitle>
-                                        <AlertDialogDescription className="text-slate-500 text-xs">
-                                            La venta aparcada con el nombre "{sale.name}" será eliminada permanentemente.
-                                        </AlertDialogDescription>
-                                    </AlertDialogHeader>
-                                    <AlertDialogFooter>
-                                        <AlertDialogCancel className="border-slate-200 bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-50">Cancelar</AlertDialogCancel>
-                                        <AlertDialogAction onClick={() => handleDeleteSale(sale.id)} className="bg-rose-600 hover:bg-rose-500 text-white font-bold">Eliminar</AlertDialogAction>
-                                    </AlertDialogFooter>
-                                </AlertDialogContent>
-                            </AlertDialog>
+                            <AdminAuthDialog actionType="deleteSales" onAuthorized={() => setPendingDeleteSale(sale)}>
+                                <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Eliminar venta en espera">
+                                    <Trash2 className="h-4 w-4" />
+                                </Button>
+                            </AdminAuthDialog>
 
                              <SheetClose asChild>
                                 <Button variant="outline" size="sm" className="h-8 rounded-lg border-slate-200 bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-50 font-bold text-xs shadow-2xs" onClick={() => handleRestoreSale(sale)}>
@@ -144,6 +133,28 @@ export function HeldSalesSheet({ heldSales, trigger, onSaleRestored, open, onOpe
             )}
             </div>
         </ScrollArea>
+        <AlertDialog open={Boolean(pendingDeleteSale)} onOpenChange={(nextOpen) => { if (!nextOpen) setPendingDeleteSale(null); }}>
+            <AlertDialogContent className="bg-white border-slate-200 text-slate-900 shadow-xl">
+                <AlertDialogHeader>
+                    <AlertDialogTitle className="text-slate-900 font-bold">¿Eliminar esta venta en espera?</AlertDialogTitle>
+                    <AlertDialogDescription className="text-slate-500 text-xs">
+                        La venta aparcada con el nombre &quot;{pendingDeleteSale?.name}&quot; será eliminada permanentemente.
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel className="border-slate-200 bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-50">Cancelar</AlertDialogCancel>
+                    <AlertDialogAction
+                        onClick={() => {
+                            if (pendingDeleteSale) handleDeleteSale(pendingDeleteSale.id);
+                            setPendingDeleteSale(null);
+                        }}
+                        className="bg-rose-600 hover:bg-rose-500 text-white font-bold"
+                    >
+                        Eliminar
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
       </SheetContent>
     </Sheet>
   );

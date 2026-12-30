@@ -21,10 +21,12 @@ import { Input } from "@/components/ui/input";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useDashboardStore } from "@/contexts/dashboard-context";
 import { useFirebase } from "@/firebase";
-import { signOut } from "firebase/auth";
+import { EmailAuthProvider, reauthenticateWithCredential, signOut } from "firebase/auth";
 import { doc, updateDoc, deleteField } from "firebase/firestore";
 import { useToast } from "@/hooks/use-toast";
+import { ensureOnline } from "@/lib/offline-guard";
 import {
+  CASHIER_ROLE_PRESETS,
   OWNER_OPERATOR_ID,
   buildCashierOperator,
   buildOwnerOperator,
@@ -36,6 +38,7 @@ import {
 import { getFreshSessions, getOrCreateDeviceId } from "@/lib/device-session";
 import {
   clearLockoutState,
+  hashPin,
   readLockoutState,
   recordFailedAttempt,
   verifyPin,
@@ -111,6 +114,7 @@ export function OperatorSwitchScreen() {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pin, setPin] = useState("");
+  const [accountPassword, setAccountPassword] = useState("");
   const [showPin, setShowPin] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -143,6 +147,7 @@ export function OperatorSwitchScreen() {
     if (!isVisible) {
       setSelectedId(null);
       setPin("");
+      setAccountPassword("");
       setShowPin(false);
       return;
     }
@@ -173,7 +178,7 @@ export function OperatorSwitchScreen() {
   const selectedCashier: CashierProfile | undefined = activeCashiers.find((c) => c.id === selectedId);
   const isOwnerSelected = selectedId === OWNER_OPERATOR_ID;
 
-  const finishSwitch = (operator: ActiveOperator) => {
+  const finishSwitch = (operator: ActiveOperator, securityPinOverride?: string) => {
     clearLockoutState(OPERATOR_PIN_LOCKOUT_KEY);
     setLockoutSeconds(0);
     setFailedAttempts(0);
@@ -186,7 +191,7 @@ export function OperatorSwitchScreen() {
       }).catch(() => {});
     }
 
-    selectOperator(operator);
+    selectOperator(operator, securityPinOverride);
     setSelectedId(null);
     setPin("");
 
@@ -221,12 +226,8 @@ export function OperatorSwitchScreen() {
 
     setSelectedId(id);
     setPin("");
+    setAccountPassword("");
     setShowPin(false);
-
-    // Si es el dueño y aún no ha configurado su PIN de gerente, entra directo sin trabarse
-    if (id === OWNER_OPERATOR_ID && !hasOwnerPin) {
-      finishSwitch(buildOwnerOperator(profile));
-    }
   };
 
   const handleFailedPinAttempt = (label: string) => {
@@ -269,7 +270,63 @@ export function OperatorSwitchScreen() {
       const pinSalt = profile.uid || "mm_default";
 
       if (isOwnerSelected) {
-        const isValid = !hasOwnerPin || (await verifyPin(pin, profile.securityPin, pinSalt));
+        // Seguridad (C3): si hay cajeros activos y el PIN de gerente fue borrado/no existe,
+        // exigir reautenticación con la contraseña de la cuenta y definir un PIN nuevo antes de entrar.
+        if (!hasOwnerPin) {
+          if (!ensureOnline(toast, "Definir PIN de administrador")) return;
+          const cleanNewPin = pin.trim();
+          if (cleanNewPin.length < 4 || cleanNewPin.length > 8) {
+            toast({
+              variant: "destructive",
+              title: "PIN inválido",
+              description: "Define un PIN de administrador de 4 a 8 dígitos.",
+            });
+            return;
+          }
+          if (!accountPassword.trim()) {
+            toast({
+              variant: "destructive",
+              title: "Contraseña requerida",
+              description: "Ingresa la contraseña de inicio de sesión de la cuenta para autorizar el acceso.",
+            });
+            return;
+          }
+          for (const c of profile.cashiers || []) {
+            if (await verifyPin(cleanNewPin, c.pin, pinSalt)) {
+              toast({
+                variant: "destructive",
+                title: "PIN en uso",
+                description: "Ese PIN ya pertenece a un cajero. Elige uno exclusivo para el administrador.",
+              });
+              return;
+            }
+          }
+          const email = auth?.currentUser?.email;
+          if (!auth?.currentUser || !email || !firestore || !user) {
+            toast({
+              variant: "destructive",
+              title: "No se pudo verificar la cuenta",
+              description: "Vuelve a iniciar sesión para definir tu PIN de administrador.",
+            });
+            return;
+          }
+          try {
+            const credential = EmailAuthProvider.credential(email, accountPassword);
+            await reauthenticateWithCredential(auth.currentUser, credential);
+            const hashed = await hashPin(cleanNewPin, pinSalt);
+            await updateDoc(doc(firestore, "users", user.uid), {
+              securityPin: hashed,
+              isPinRequired: false,
+            });
+            setAccountPassword("");
+            finishSwitch(buildOwnerOperator({ ...profile, securityPin: hashed }), hashed);
+          } catch {
+            handleFailedPinAttempt("Contraseña de la cuenta incorrecta.");
+          }
+          return;
+        }
+
+        const isValid = await verifyPin(pin, profile.securityPin, pinSalt);
         if (isValid) {
           finishSwitch(buildOwnerOperator(profile));
         } else {
@@ -379,7 +436,7 @@ export function OperatorSwitchScreen() {
                       )}
                     </div>
                     <p className="text-[11px] text-slate-500">
-                      Administrador · Acceso completo {!hasOwnerPin && "(sin PIN)"}
+                      Administrador · Acceso completo {!hasOwnerPin && "(requiere contraseña)"}
                     </p>
                   </div>
                 </div>
@@ -432,7 +489,7 @@ export function OperatorSwitchScreen() {
                             )}
                           </div>
                           <p className="text-[11px] text-slate-500">
-                            Cajero · {cashier.permissions.modules.length} módulos
+                            {CASHIER_ROLE_PRESETS[cashier.role]?.label || "Cajero"} · {cashier.permissions.modules.length} módulos
                           </p>
                         </div>
                       </div>
@@ -490,7 +547,11 @@ export function OperatorSwitchScreen() {
                       {isOwnerSelected ? ownerName : selectedCashier?.name}
                     </p>
                     <p className="text-[11px] text-slate-500">
-                      {isOwnerSelected ? "Ingresa tu PIN de administrador" : "Ingresa tu PIN de cajero"}
+                      {isOwnerSelected
+                        ? (hasOwnerPin
+                            ? "Ingresa tu PIN de administrador"
+                            : "Verifica tu contraseña y crea un PIN nuevo")
+                        : `Ingresa tu PIN de ${(selectedCashier && CASHIER_ROLE_PRESETS[selectedCashier.role]?.label) || "cajero"}`}
                     </p>
                   </div>
                 </div>
@@ -499,6 +560,7 @@ export function OperatorSwitchScreen() {
                   onClick={() => {
                     setSelectedId(null);
                     setPin("");
+                    setAccountPassword("");
                   }}
                   className="shrink-0 text-xs font-medium text-blue-600 hover:text-blue-700"
                 >
@@ -526,6 +588,23 @@ export function OperatorSwitchScreen() {
                         </span>
                       </div>
                     )}
+                    {isOwnerSelected && !hasOwnerPin && (
+                      <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+                        <p className="text-[11px] leading-snug text-amber-900">
+                          Por seguridad, confirma la <strong>contraseña de tu cuenta</strong> y define un nuevo PIN de administrador (4 a 8 dígitos).
+                        </p>
+                        <Input
+                          type="password"
+                          name="mm-owner-account-password"
+                          autoComplete="current-password"
+                          placeholder="Contraseña de la cuenta"
+                          value={accountPassword}
+                          onChange={(e) => setAccountPassword(e.target.value)}
+                          disabled={isVerifying}
+                          className="h-10 rounded-xl border-amber-200 bg-white text-xs text-slate-900"
+                        />
+                      </div>
+                    )}
                     <div className="relative">
                       <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                       <Input
@@ -537,7 +616,7 @@ export function OperatorSwitchScreen() {
                         spellCheck={false}
                         autoCorrect="off"
                         autoCapitalize="none"
-                        placeholder="••••"
+                        placeholder={isOwnerSelected && !hasOwnerPin ? "Nuevo PIN" : "••••"}
                         value={pin}
                         onChange={(e) => setPin(e.target.value)}
                         onKeyDown={(e) => {
@@ -547,7 +626,7 @@ export function OperatorSwitchScreen() {
                           }
                         }}
                         maxLength={8}
-                        autoFocus
+                        autoFocus={!isOwnerSelected || hasOwnerPin}
                         disabled={isVerifying}
                         className="h-12 rounded-xl border-slate-200 bg-slate-50/60 px-10 text-center text-2xl font-semibold tracking-[0.35em] text-slate-900 focus:bg-white"
                       />
@@ -568,10 +647,19 @@ export function OperatorSwitchScreen() {
                 <Button
                   type="button"
                   onClick={handleVerifyPin}
-                  disabled={isLockedOut || isVerifying || !pin.trim()}
-                  className="h-11 w-full rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-xs font-semibold text-white shadow-sm transition-opacity hover:opacity-95"
+                  disabled={
+                    isLockedOut ||
+                    isVerifying ||
+                    !pin.trim() ||
+                    (isOwnerSelected && !hasOwnerPin && !accountPassword.trim())
+                  }
+                  className="h-11 w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-semibold text-white shadow-2xs transition-colors"
                 >
-                  {isLockedOut ? `Bloqueado (${lockoutSeconds}s)` : "Iniciar turno"}
+                  {isLockedOut
+                    ? `Bloqueado (${lockoutSeconds}s)`
+                    : isOwnerSelected && !hasOwnerPin
+                      ? "Verificar y guardar PIN"
+                      : "Iniciar turno"}
                 </Button>
 
                 <Button

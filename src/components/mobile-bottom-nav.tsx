@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart2, Menu, Package, ShoppingCart, Wrench } from "lucide-react";
+import { BarChart3, Boxes, Menu, ShoppingBag, Wrench } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { useSidebar } from "@/components/ui/sidebar";
@@ -26,10 +26,10 @@ type MobileNavItem = {
  * Sólo es presentación: no crea rutas ni consultas nuevas.
  */
 const ITEMS: MobileNavItem[] = [
-  { href: "/dashboard/pos", icon: ShoppingCart, label: "Vender", module: "pos" },
-  { href: "/dashboard/inventory", icon: Package, label: "Inventario", module: "inventory" },
+  { href: "/dashboard/pos", icon: ShoppingBag, label: "Vender", module: "pos" },
+  { href: "/dashboard/inventory", icon: Boxes, label: "Inventario", module: "inventory" },
   { href: "/dashboard/repairs", icon: Wrench, label: "Reparar", module: "repairs" },
-  { href: "/dashboard/reports", icon: BarChart2, label: "Reportes", module: "reports" },
+  { href: "/dashboard/reports", icon: BarChart3, label: "Reportes", module: "reports" },
 ];
 
 export function MobileBottomNav() {
@@ -55,9 +55,9 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Navegación principal"
-      className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-blue-900/30 bg-gradient-to-r from-[#0A1329] via-[#0E1E3D] to-[#0A1329] shadow-[0_-4px_25px_rgba(0,0,0,0.5)] md:hidden text-white"
+      className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.06] bg-[#161622] shadow-[0_-4px_20px_rgba(0,0,0,0.28)] md:hidden text-white"
     >
-      <ul className="flex items-stretch py-2.5">
+      <ul className="flex items-stretch px-1">
         {items.map((item) => {
           const active = isActive(item.href);
           const Icon = item.icon;
@@ -68,14 +68,25 @@ export function MobileBottomNav() {
                 scroll={false}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative flex h-full w-full flex-col items-center justify-center gap-1 px-1 text-xs font-medium transition-colors active:bg-white/[0.05]",
-                  active ? "text-white" : "text-slate-400 hover:text-white"
+                  "relative flex h-full w-full flex-col items-center justify-center gap-1 py-2 px-1 text-xs transition-colors",
+                  active ? "text-white" : "text-[#8E8EA4] hover:text-white"
                 )}
               >
                 <div className="relative">
-                  <Icon className={cn("h-5 w-5 transition-transform duration-150", active ? "text-white scale-105" : "text-slate-400")} aria-hidden />
+                  <Icon
+                    strokeWidth={active ? 2 : 1.55}
+                    className={cn(
+                      "h-5 w-5 transition-colors duration-150",
+                      active
+                        ? "text-blue-400 drop-shadow-[0_0_6px_rgba(96,165,250,0.65)]"
+                        : "text-[#8E8EA4]"
+                    )}
+                    aria-hidden
+                  />
                 </div>
-                <span className={cn("truncate leading-none text-[11px]", active ? "text-white font-medium" : "text-slate-400 font-normal")}>{item.label}</span>
+                <span className={cn("truncate leading-none text-[11px]", active ? "text-white font-semibold" : "text-[#8E8EA4] font-normal")}>
+                  {item.label}
+                </span>
               </Link>
             </li>
           );
@@ -86,9 +97,9 @@ export function MobileBottomNav() {
             onClick={() => setOpenMobile(!openMobile)}
             aria-expanded={openMobile}
             aria-label="Abrir el menú de módulos"
-            className="flex h-full w-full flex-col items-center justify-center gap-1 px-1 text-xs font-semibold text-slate-400 hover:text-white transition-colors active:bg-white/[0.05]"
+            className="flex h-full w-full flex-col items-center justify-center gap-1 py-2 px-1 text-xs font-normal text-[#8E8EA4] hover:text-white transition-colors"
           >
-            <Menu className="h-5 w-5 text-slate-400" aria-hidden />
+            <Menu strokeWidth={1.55} className="h-5 w-5 text-[#8E8EA4]" aria-hidden />
             <span className="leading-none text-[11px]">Más</span>
           </button>
         </li>

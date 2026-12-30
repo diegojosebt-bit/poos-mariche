@@ -5,8 +5,8 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/dashboard/pos"],
-        disallow: ["/api/"],
+        allow: ["/"],
+        disallow: ["/api/", "/dashboard/", "/seguimiento/"],
       },
     ],
     sitemap: "https://cobranza.store/sitemap.xml",

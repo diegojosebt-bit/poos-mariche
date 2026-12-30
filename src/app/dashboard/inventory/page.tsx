@@ -13,6 +13,7 @@ import {
   Loader2,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   FileSpreadsheet,
   Boxes,
   Package,
@@ -20,6 +21,12 @@ import {
   PackageX,
   SlidersHorizontal,
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { DataTable } from "@/components/data-table";
 import { columns } from "@/components/inventory/columns";
 import { MobileProductCard } from "@/components/inventory/mobile-product-card";
@@ -206,6 +213,8 @@ function InventoryContent() {
     const router = useRouter();
     const [restoreDraftOpen, setRestoreDraftOpen] = useState(false);
     const [createOpen, setCreateOpen] = useState(false);
+    const [calculatorOpen, setCalculatorOpen] = useState(false);
+    const [importOpen, setImportOpen] = useState(false);
     const handledRestoreRef = useRef<string | null>(null);
     const keepDraftRef = useRef(false);
     const uid = user?.uid ?? '';
@@ -280,6 +289,8 @@ function InventoryContent() {
     const showAging = profile?.enabledModules?.includes('inventory_aging') ?? false;
     const showRepairs = profile?.enabledModules?.includes('repairs') ?? true;
     const canViewCostsAndProfits = !hasCashierSystemActive(profile) || canOperatorPerform(activeOperator, 'canViewCostsAndProfits');
+    const canEditProducts = !hasCashierSystemActive(profile) || canOperatorPerform(activeOperator, 'canEditProducts');
+    const canBulkImport = !hasCashierSystemActive(profile) || Boolean(activeOperator?.isOwner);
 
     const tableColumns = useMemo(() => {
         return columns.filter(column => {
@@ -400,17 +411,27 @@ function InventoryContent() {
         });
     };
 
-    const handleBulkImported = (imported: WithId<Product>[]) => {
+    const handleBulkImported = useCallback((imported: WithId<Product>[]) => {
+        if (!imported.length) return;
         if (usePaged && uid) {
-            // Un solo merge para 500 productos; evita 500 actualizaciones de caché.
-            queryCache.mergeIntoCatalog(uid, 'products', imported);
+            // Un solo upsert en memoria para todos los lotes confirmados (nuevos + actualizados); 0 lecturas y 1 emisión.
+            queryCache.upsertIntoCatalog(uid, 'products', imported);
             return;
         }
         legacy.mutate((prev) => {
-            const existing = new Set((prev || []).map((product) => product.id));
-            return [...imported.filter((product) => !existing.has(product.id)), ...(prev || [])];
+            const current = prev || [];
+            const incomingById = new Map(imported.map((item) => [item.id, item]));
+            const replaced = new Set<string>();
+            const updatedExisting = current.map((item) => {
+                const next = incomingById.get(item.id);
+                if (!next) return item;
+                replaced.add(item.id);
+                return next;
+            });
+            const created = imported.filter((item) => !replaced.has(item.id));
+            return [...created, ...updatedExisting];
         });
-    };
+    }, [usePaged, uid, legacy.mutate]);
 
     return (
         <div className="flex-1 bg-[#F4F6FA] min-h-0">
@@ -518,46 +539,82 @@ function InventoryContent() {
                     </div>
 
                     <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">
-                        <PriceCalculatorDialog>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                className="h-10 w-10 shrink-0 rounded-xl border border-slate-200 bg-white px-0 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50 hover:text-slate-900 sm:h-9 sm:w-auto sm:gap-1.5 sm:px-3"
-                                aria-label="Calculadora de precios"
-                                title="Calculadora de precios"
-                            >
-                                <Calculator className="h-4 w-4 text-blue-600" />
-                                <span className="hidden md:inline">Calculadora</span>
-                            </Button>
-                        </PriceCalculatorDialog>
+                        <DropdownMenu modal={false}>
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-10 shrink-0 gap-1.5 rounded-xl border-[#E5E7EB] bg-white px-3 text-xs font-medium text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-slate-900 sm:h-9"
+                                    aria-label="Más herramientas"
+                                    title="Herramientas de inventario"
+                                >
+                                    <span>Más</span>
+                                    <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-48 rounded-xl border-slate-200 bg-white p-1 shadow-xl">
+                                <DropdownMenuItem
+                                    onSelect={() => setCalculatorOpen(true)}
+                                    className="cursor-pointer rounded-lg px-2.5 py-2 text-xs font-normal text-slate-700"
+                                >
+                                    <Calculator className="mr-2 h-3.5 w-3.5 text-slate-500" />
+                                    <span>Calculadora de precios</span>
+                                </DropdownMenuItem>
+                                {canBulkImport && (
+                                    <DropdownMenuItem
+                                        onSelect={() => setImportOpen(true)}
+                                        className="cursor-pointer rounded-lg px-2.5 py-2 text-xs font-normal text-slate-700"
+                                    >
+                                        <FileSpreadsheet className="mr-2 h-3.5 w-3.5 text-emerald-600" />
+                                        <span>Importar Excel</span>
+                                    </DropdownMenuItem>
+                                )}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
 
-                        <BulkImportDialog onImported={handleBulkImported}>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                className="h-10 shrink-0 gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50 hover:text-slate-900 sm:h-9 sm:px-3.5"
-                                aria-label="Importar Excel"
-                                title="Importar Excel"
-                            >
-                                <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
-                                <span className="sm:hidden">Excel</span>
-                                <span className="hidden sm:inline">Importar Excel</span>
-                            </Button>
-                        </BulkImportDialog>
+                        <PriceCalculatorDialog open={calculatorOpen} onOpenChange={setCalculatorOpen} />
+                        {canBulkImport && (
+                            <BulkImportDialog
+                                existingProducts={(products || []) as WithId<Product>[]}
+                                open={importOpen}
+                                onOpenChange={setImportOpen}
+                                onImported={handleBulkImported}
+                            />
+                        )}
 
-                        <Button
-                            size="sm"
-                            className="h-10 flex-1 gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-emerald-500/25 transition-all hover:from-emerald-500 hover:to-teal-400 sm:h-9 sm:flex-none sm:px-4"
-                            aria-label="Añadir producto"
-                            title="Añadir producto"
-                            onClick={() => {
-                                if (drafts.product) setRestoreDraftOpen(true);
-                                else setCreateOpen(true);
-                            }}
-                        >
-                            <Plus className="h-4 w-4" />
-                            <span>Añadir Producto</span>
-                        </Button>
+                        {canEditProducts ? (
+                            <Button
+                                size="sm"
+                                className="h-10 flex-1 gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-blue-700 sm:h-9 sm:flex-none sm:px-4"
+                                aria-label="Añadir producto"
+                                title="Añadir producto"
+                                onClick={() => {
+                                    if (drafts.product) setRestoreDraftOpen(true);
+                                    else setCreateOpen(true);
+                                }}
+                            >
+                                <Plus className="h-4 w-4" />
+                                <span>Añadir Producto</span>
+                            </Button>
+                        ) : (
+                            <AdminAuthDialog
+                                actionType="editProducts"
+                                onAuthorized={() => {
+                                    if (drafts.product) setRestoreDraftOpen(true);
+                                    else setCreateOpen(true);
+                                }}
+                            >
+                                <Button
+                                    size="sm"
+                                    className="h-10 flex-1 gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-blue-700 sm:h-9 sm:flex-none sm:px-4"
+                                    aria-label="Añadir producto (requiere autorización)"
+                                    title="Añadir producto (requiere PIN de administrador)"
+                                >
+                                    <Plus className="h-4 w-4" />
+                                    <span>Añadir Producto</span>
+                                </Button>
+                            </AdminAuthDialog>
+                        )}
                     </div>
                 </div>
 
@@ -638,7 +695,7 @@ function InventoryContent() {
                                         <AlertDialogFooter>
                                             <AlertDialogCancel className="rounded-xl border-slate-200">Cancelar</AlertDialogCancel>
                                             <AlertDialogAction
-                                                className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white"
+                                                className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white"
                                                 onClick={() => {
                                                     if (!ensureOnline(toast, 'Sincronizar catálogo')) return;
                                                     refetchProducts();

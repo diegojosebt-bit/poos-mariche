@@ -379,7 +379,7 @@ export function PwaInstallProvider({ children }: { children: React.ReactNode }) 
             <Button
               type="button"
               onClick={() => setGuideOpen(false)}
-              className="h-9 rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 px-4 text-xs font-semibold text-white shadow-sm hover:opacity-95"
+              className="h-9 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 text-xs font-semibold text-white shadow-2xs transition-colors"
             >
               Entendido
             </Button>
